@@ -65,7 +65,13 @@ public final class HomeOS4AdaptationGate {
         } else if (xml == R.xml.home_gesture) {
             disableLeaves(screen, ADAPTED_GESTURE_KEYS);
         } else if (xml == R.xml.home_drawer) {
-            disableLeaves(screen, Set.of("prefs_key_home_drawer_hide_search"));
+            // The drawer screen is a whitelist: everything not listed here is disabled on OS4.
+            // hide_all_apps_title is a genuine OS4 feature (home_title_targets.cpp patches the
+            // Flutter gallery's UTF-16 literal at runtime), so it must stay enabled — leaving it
+            // out greys the switch out even though the native backend already honours it.
+            disableLeaves(screen, Set.of(
+                "prefs_key_home_drawer_hide_search",
+                "prefs_key_home_drawer_hide_all_apps_title"));
         }
     }
 
