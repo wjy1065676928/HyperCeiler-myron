@@ -1683,6 +1683,10 @@
     <string name="barrage">Barrage</string>
     <string name="barrage_any_barrage">Allow all apps to use barrage notification</string>
     <string name="barrage_global_enable">Allow global use of barrage notifications</string>
+    <string name="barrage_large_icon_scale">Barrage icon size</string>
+    <string name="barrage_large_icon_scale_desc">Relative to the original app icon size; also applies to the notification large icon</string>
+    <string name="barrage_notification_large_icon">Large icon in barrage</string>
+    <string name="barrage_notification_large_icon_desc">Use the notification\'s large icon (e.g. the sender avatar from WeChat or QQ) instead of the app icon; keeps the app icon when the notification has none</string>
     <string name="barrage_not_touchable">Barrage notification not touchable</string>
     <string name="barrage_custom_barrage_length">Custom barrage notification length</string>
     <string name="barrage_custom_barrage_length_desc">Maximum displayed text length before the ellipsis. Default keeps the system limit. Some emoji use multiple length units. Restart Barrage after changing.</string>

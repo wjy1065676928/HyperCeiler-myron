@@ -21,6 +21,7 @@ package com.sevtinge.hyperceiler.libhook.app;
 import com.hchen.database.HookBase;
 import com.sevtinge.hyperceiler.libhook.base.BaseLoad;
 import com.sevtinge.hyperceiler.libhook.rules.barrage.AnyBarrage;
+import com.sevtinge.hyperceiler.libhook.rules.barrage.BarrageLargeIcon;
 import com.sevtinge.hyperceiler.libhook.rules.barrage.BarrageNotTouchable;
 import com.sevtinge.hyperceiler.libhook.rules.barrage.CustomBarrageLength;
 import com.sevtinge.hyperceiler.libhook.rules.barrage.GlobalBarrage;
@@ -33,6 +34,7 @@ public class Barrage extends BaseLoad {
     public void onPackageLoaded() {
         initHook(AnyBarrage.INSTANCE, PrefsBridge.getBoolean("barrage_any_barrage"));
         initHook(BarrageNotTouchable.INSTANCE, PrefsBridge.getBoolean("barrage_not_touchable"));
+        initHook(BarrageLargeIcon.INSTANCE, PrefsBridge.getBoolean("barrage_notification_large_icon"));
         initHook(GlobalBarrage.INSTANCE, PrefsBridge.getBoolean("barrage_global_enable"));
         int length = PrefsBridge.getInt("barrage_custom_barrage_length", 36);
         initHook(CustomBarrageLength.INSTANCE, length >= 12 && length <= 108 && length != 36);

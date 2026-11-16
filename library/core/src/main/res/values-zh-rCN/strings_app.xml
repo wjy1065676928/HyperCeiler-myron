@@ -1634,6 +1634,10 @@
     <string name="barrage">弹幕通知</string>
     <string name="barrage_any_barrage">允许所有应用使用弹幕通知</string>
     <string name="barrage_global_enable">允许全局使用弹幕通知</string>
+    <string name="barrage_large_icon_scale">弹幕图标尺寸</string>
+    <string name="barrage_large_icon_scale_desc">相对原应用图标的百分比，通知大图标也按此缩放；调大可能增加弹幕行高</string>
+    <string name="barrage_notification_large_icon">弹幕显示通知大图标</string>
+    <string name="barrage_notification_large_icon_desc">用通知的大图标（如微信/QQ 的发送人头像）替换弹幕前的应用图标；无大图标时保持原样</string>
     <string name="barrage_not_touchable">弹幕通知不可点击</string>
     <string name="barrage_custom_barrage_length">自定义弹幕长度</string>
     <string name="barrage_custom_barrage_length_desc">省略号前的文本长度上限。默认沿用系统限制，部分表情占多个长度单位。修改后需重启弹幕通知。</string>

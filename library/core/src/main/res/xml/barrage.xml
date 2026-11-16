@@ -37,6 +37,22 @@
             android:key="prefs_key_barrage_not_touchable"
             android:defaultValue="false" />
 
+        <SwitchPreference
+            android:title="@string/barrage_notification_large_icon"
+            android:summary="@string/barrage_notification_large_icon_desc"
+            android:key="prefs_key_barrage_notification_large_icon"
+            android:defaultValue="false" />
+
+        <SeekBarPreferenceCompat
+            android:key="prefs_key_barrage_large_icon_scale"
+            android:title="@string/barrage_large_icon_scale"
+            android:summary="@string/barrage_large_icon_scale_desc"
+            android:defaultValue="135"
+            app:format="%s%%"
+            app:defaultValueTitle="@string/array_default"
+            app:maxValue="200"
+            app:minValue="80" />
+
         <SeekBarPreferenceCompat
             android:key="prefs_key_barrage_custom_barrage_length"
             android:title="@string/barrage_custom_barrage_length"
