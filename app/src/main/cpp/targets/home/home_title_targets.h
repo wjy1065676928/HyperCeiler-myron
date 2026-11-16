@@ -38,11 +38,16 @@ namespace home_title {
 void InstallIfNeeded();
 
 /**
- * Start the polling worker that waits for the Dart image.
+ * Start the polling worker that waits for the Dart image and for the switch.
  *
  * Required, not optional: the `on_library_loaded` callback this target is also wired into does
  * not fire for `libapp.so` on HyperOS 4 (the launcher's AOT image is mapped outside the ordinary
  * linker callback path). Relies on the worker being the primary trigger.
+ *
+ * Call this from the launcher's native entry, not from [ApplySwitch]. The switch and the mapping
+ * are independent events and either can come first; a worker started only once the switch has
+ * arrived will miss a mapping that already happened, and one that bails out while the switch is
+ * still false observes nothing. Idempotent, and a no-op after a successful patch.
  */
 void StartPolling();
 

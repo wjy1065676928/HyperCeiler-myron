@@ -516,12 +516,14 @@ static bool query_binder(Config &result) {
     }
     if (valid && AParcel_readInt32(output, &title[3]) != STATUS_OK) title[3] = 0;
     int32_t custom_magic = 0;
+    bool has_custom_ok = false;
     if (valid && AParcel_readInt32(output, &custom_magic) == STATUS_OK) {
         const auto read = [&](int32_t &value) {
             return AParcel_readInt32(output, &value) == STATUS_OK;
         };
-        valid = custom_magic == home_title::kCustomMagic
+        has_custom_ok = custom_magic == home_title::kCustomMagic
             && home_title::read_custom_titles(read, candidate.title_custom_labels);
+        valid = has_custom_ok;
     } // Older endpoints have no custom block; their authoritative default is an empty list.
     if (valid) {
         valid = read_widget_move_extension([&](int32_t &word) {
@@ -605,17 +607,39 @@ static bool query_binder(Config &result) {
         && flag(tweaks[10]) && flag(tweaks[11])
         && flag(tweaks[12]) && within(tweaks[13], 30, 200)
         && flag(tweaks[14]) && within(tweaks[15], 30, 200) && flag(tweaks[16]);
+    /*
+     * Per-field trail plus the parcel cursor. A bare valid=0 cannot distinguish "parcel ran out"
+     * from "parcel still has bytes but a field failed its range check", and those need opposite
+     * fixes: the first is a writer that stopped short, the second a writer/reader disagreement
+     * about field order. Comparing pos against size makes that call in one log line.
+     */
+    const int32_t data_size = output != nullptr ? int32_t(AParcel_getDataSize(output)) : -1;
+    const int32_t read_pos = output != nullptr ? int32_t(AParcel_getDataPosition(output)) : -1;
     if (output != nullptr) AParcel_delete(output);
     if (!valid || !tweaks_ok || !within(title[0], 0, 20)
         || !within(title[1], 0, 20) || !flag(title[3])) {
         /*
          * One line for the whole failure, because "config unavailable" on the launcher side used to be
-         * the only symptom and it cannot tell a dead transact from a rejected snapshot.
+         * the only symptom and it cannot tell a dead transact from a rejected snapshot. The per-field
+         * tail matters here: a bare valid=0 cannot distinguish an unreadable parcel (pos reached
+         * size) from one whose field failed a range check (pos < size), and those need opposite
+         * fixes. Keep the placeholder list and the argument list in lockstep — a mismatch here
+         * shifts every later value and makes the whole diagnostic misleading.
          */
         config_diagnostic(0,ANDROID_LOG_WARN,
-            "CONFIG_REJECTED: status=%d ack=%#x grid=%d cell=%dx%d count=%d tweaks_ok=%d valid=%d; "
-            "endpoint may be uninitialized, incompatible or denying this caller",int(status),ack,grid_enabled,x,y,count,
-            tweaks_ok?1:0,valid?1:0);
+            "CONFIG_REJECTED: status=%d ack=%#x grid=%d cell=%dx%d count=%d tweaks_ok=%d valid=%d "
+            "title=%d,%d,%d,%d custom_magic=%#x custom_ok=%d "
+            "pos=%d size=%d "
+            "trailer=(os=%d dt=%d rc=%d dr=%d po=%d dh=%d is=%d rh=%d) "
+            "title_blank=%d; a short parcel means the endpoint wrote fewer fields than this reader "
+            "expects (stale module in system_server?), a long one means trailing fields were added",
+            int(status),ack,grid_enabled,x,y,count,
+            tweaks_ok?1:0,valid?1:0,
+            title[0],title[1],title[2],title[3],uint32_t(custom_magic),has_custom_ok?1:0,
+            int(read_pos),int(data_size),
+            has_object_scales?1:0,has_dock_title?1:0,has_recent?1:0,has_drawer?1:0,
+            has_policies?1:0,has_dock_horizontal?1:0,has_infinite_scroll?1:0,has_recent_header?1:0,
+            title_blank);
         return false;
     }
     config_diagnostic(0,ANDROID_LOG_INFO,"CONFIG_TRANSPORT_READY: authenticated layout snapshot accepted");

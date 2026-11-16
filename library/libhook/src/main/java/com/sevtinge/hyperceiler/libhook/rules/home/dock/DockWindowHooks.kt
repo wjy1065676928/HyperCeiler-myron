@@ -133,6 +133,15 @@ internal class DockWindowHooks(
                 } else if (layout) {
                     val result = owner.layoutReply.get()
                     owner.layoutReply.remove()
+                    /*
+                     * Truncate before rewriting. setDataPosition(0) only moves the cursor; the bytes
+                     * already in the reply stay past whatever this branch writes. A body shorter than
+                     * the previous one then hands the reader a tail of stale values (measured: the
+                     * parcel ended mid-title, so every trailing field decoded from leftovers). The
+                     * combined branch has always done this; this one was missing it.
+                     */
+                    reply.setDataSize(0)
+                    reply.setDataPosition(0)
                     reply.writeInt(result?.acknowledgment() ?: HomeLayoutNativeEndpointOS4.ACK)
                     reply.writeInt(result?.gridEnabled() ?: 0)
                     reply.writeInt(result?.cellX() ?: 0)
@@ -152,7 +161,7 @@ internal class DockWindowHooks(
                     }
                     val title = result?.title() ?: intArrayOf(12, 12, -1, 0)
                     for (index in 0 until HomeLayoutNativeEndpointOS4.TITLE_COUNT) {
-                        reply.writeInt(title[index])
+                        reply.writeInt(if (index < title.size) title[index] else 0)
                     }
                     // UTF-16 units are explicit bounded integers; no native string allocator/GC.
                     reply.writeInt(0x48435431)

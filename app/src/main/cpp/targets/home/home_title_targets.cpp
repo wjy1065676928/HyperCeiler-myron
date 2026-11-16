@@ -14,6 +14,7 @@
 
 #include <atomic>
 #include <cerrno>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -63,9 +64,14 @@ constexpr int kMaxHitsPerRange = 32;
  * recorded that hooking `dlopen`/`android_dlopen_ext` never fired because bionic reaches the
  * mapping through an internal syscall. Polling is therefore the primary trigger, not a
  * fallback, and it is bounded so a launcher that never maps the image costs nothing.
+ *
+ * The budget is wall time, not a fixed iteration count: the worker waits for two independent
+ * events (the Dart mapping and the switch arriving on a layout snapshot), and a fixed count
+ * tuned for one of them expires before the other. 30 s covers launcher start-up plus the
+ * endpoint's first snapshot without leaving a thread alive indefinitely.
  */
-constexpr int kMaxPollIterations = 500;
-constexpr long kPollIntervalNs = 20L * 1000L * 1000L; // 20 ms -> ~10 s budget
+constexpr long kPollIntervalNs = 20L * 1000L * 1000L; // 20 ms
+constexpr long long kPollBudgetNs = 30LL * 1000LL * 1000LL * 1000LL; // 30 s
 
 /**
  * Feature gate. Starts off and is turned on by the `HomeDrawerTitle` rule, which owns the
@@ -206,27 +212,41 @@ int PatchRange(const RoRange &range, const Needle &needle, bool verbose) {
 } // namespace
 
 /**
- * Poll for the Dart image.
+ * Poll for the Dart image and for the switch.
  *
  * The primary trigger, not a belt-and-braces extra: the `on_library_loaded` callback this target
  * is also wired into does not fire for `libapp.so` on HyperOS 4 — the launcher's AOT image is
  * mapped outside the ordinary linker callback path (the same finding is recorded on this
  * target's property hook). Without the worker the patch never ran, which is the reported symptom.
+ *
+ * Two conditions gate the patch and they become true at unrelated times: the switch arrives on a
+ * layout snapshot from system_server (which needs the endpoint up, and can happen after the
+ * launcher's Dart image is mapped), while the image is mapped during launcher start-up. A worker
+ * that only budgeted for the image therefore gave up before the switch ever landed. Both are
+ * waited for here, and the budget is counted in elapsed wall time rather than iterations so a
+ * slow first fixate does not consume it.
  */
 void *PollWorker(void *) {
-    for (int i = 0; i < kMaxPollIterations; i++) {
+    const auto deadline = std::chrono::steady_clock::now()
+        + std::chrono::nanoseconds(kPollBudgetNs);
+    int iteration = 0;
+    while (std::chrono::steady_clock::now() < deadline) {
         if (g_done.load(std::memory_order_relaxed)) return nullptr;
         InstallIfNeeded();
         if (g_done.load(std::memory_order_relaxed)) {
-            __android_log_print(ANDROID_LOG_INFO, kLogTag, "title: done at poll iteration %d", i);
+            __android_log_print(ANDROID_LOG_INFO, kLogTag, "title: done at poll iteration %d", iteration);
             return nullptr;
         }
         timespec interval{kPollIntervalNs / 1000000000L, kPollIntervalNs % 1000000000L};
         while (nanosleep(&interval, &interval) != 0 && errno == EINTR) {}
+        ++iteration;
     }
     if (!g_done.load(std::memory_order_relaxed)) {
+        const bool enabled = g_enabled.load(std::memory_order_relaxed);
         __android_log_print(ANDROID_LOG_WARN, kLogTag,
-            "title: gave up after %d polls — libapp.so never appeared?", kMaxPollIterations);
+            "title: gave up after %d polls in %llds — enabled=%d (never pushed is a switch problem, "
+            "enabled but unpatched is a literal/mapping problem)",
+            iteration, static_cast<long long>(kPollBudgetNs / 1000000000LL), enabled ? 1 : 0);
     }
     return nullptr;
 }
@@ -260,8 +280,17 @@ bool Applied() {
     return g_hits.load(std::memory_order_relaxed) > 0;
 }
 
+/*
+ * Start the worker. Deliberately not gated on g_enabled.
+ *
+ * The switch is pushed by system_server's layout endpoint, which comes up on its own schedule —
+ * on the measured device it can land well after the launcher finished mapping its Dart image. A
+ * worker started only on the switch path then misses the mapping it was supposed to observe; a
+ * worker that returned immediately because the switch was still false never observed anything at
+ * all. Called from the launcher's native entry instead, the worker covers both, and being off is
+ * cheap: each iteration is one atomic load and the budget is bounded.
+ */
 void StartPolling() {
-    if (!g_enabled.load(std::memory_order_relaxed)) return;
     if (g_done.load(std::memory_order_acquire)) return;
     if (g_poll_started.exchange(true, std::memory_order_acq_rel)) return;
 

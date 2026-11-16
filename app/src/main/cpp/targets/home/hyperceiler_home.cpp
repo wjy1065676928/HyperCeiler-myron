@@ -555,6 +555,11 @@ NativeOnModuleLoaded native_init(const NativeApiEntries *entries) {
     // (see home_title_targets.h / ApplySwitch): it starts only once that snapshot says the user
     // enabled it, so the launcher is never modified by default and the feature does not depend on
     // this process's Java rule being injected.
+    // The worker is started here rather than only from ApplySwitch: the callback below never fires
+    // for libapp.so on HyperOS 4 (the AOT image is mapped straight out of base.apk, so no
+    // library-load event exists), and the switch arrives on a snapshot whose timing is independent
+    // of that mapping. Starting from the process entry covers both, and is a no-op when unused.
+    if (is_launcher_process()) home_title::StartPolling();
     // Direct injection into an already-specialized launcher needs the same rename observer;
     // otherwise identity caching stays disabled forever and every property query reads
     // /proc/self/cmdline on the caller's thread.
