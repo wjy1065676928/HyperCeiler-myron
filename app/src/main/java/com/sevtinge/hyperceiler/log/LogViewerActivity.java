@@ -50,8 +50,7 @@ import java.util.List;
 import java.util.Map;
 
 import fan.appcompat.widget.HyperPopupMenu;
-import fan.miuixbase.widget.FilterSortTabView;
-import fan.miuixbase.widget.FilterSortView2;
+import fan.miuixbasewidget.widget.FilterSortView2;
 import fan.nestedheader.widget.NestedHeaderLayout;
 import fan.viewpager.widget.ViewPager;
 
@@ -66,8 +65,8 @@ public class LogViewerActivity extends BaseActivity {
     private NestedHeaderLayout mNestedHeaderLayout;
     private SearchEditText mSearchEditText;
     private FilterSortView2 mLogType;
-    private FilterSortTabView mLogTypeApp;
-    private FilterSortTabView mLogTypeXposed;
+    private FilterSortView2.TabView mLogTypeApp;
+    private FilterSortView2.TabView mLogTypeXposed;
 
     private int mCurrentType = 0;
 
@@ -104,6 +103,8 @@ public class LogViewerActivity extends BaseActivity {
     @Override
     protected void onCreate() {
         super.onCreate();
+        // The initial list refresh imports logs before launching health checking.
+        // Do not run a second import or an early check from the Activity.
         initViews();
         setupTab();
         setupViewPager();
@@ -423,6 +424,10 @@ public class LogViewerActivity extends BaseActivity {
     @Override
     protected boolean onMenuItemClick(MenuItem item) {
         int itemId = item.getItemId();
+        if (itemId == R.id.menu_hook_diagnostics) {
+            startActivity(new Intent(this,com.sevtinge.hyperceiler.diagnostics.HookDiagnosticsActivity.class));
+            return true;
+        }
         if (itemId == R.id.menu_export) {
             exportLogs();
             return true;

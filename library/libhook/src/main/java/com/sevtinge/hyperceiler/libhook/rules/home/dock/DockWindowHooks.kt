@@ -36,10 +36,14 @@ internal class DockWindowHooks(
     private val attrsField = windowClass.getDeclaredField("mAttrs").apply { isAccessible = true }
 
     fun install() {
+        owner.recentsStatusBar.install(windowClass)
         windowClass.getDeclaredMethod("prepareSurfaces").apply { isAccessible = true }
             .createAfterHook { param -> runCatching { prepareWindow(param.thisObject) }.onFailure { owner.notePrepareFailure(it) } }
         windowClass.getDeclaredMethod("removeImmediately").apply { isAccessible = true }
-            .createBeforeHook { param -> synchronized(owner.layers) { owner.removeLayer(param.thisObject) } }
+            .createBeforeHook { param ->
+                owner.recentsStatusBar.removed(param.thisObject)
+                synchronized(owner.layers) { owner.removeLayer(param.thisObject) }
+            }
         installNativeMotionTransaction()
         installWallpaper()
     }
@@ -55,6 +59,12 @@ internal class DockWindowHooks(
                     // endpoint can observe the same frame, including the newest hook.
                     if (owner.stopped) return@createBeforeHook
                     val code = param.args[0] as Int
+                    if (code == HomeRecentsStatusBarOS4.TRANSACTION) {
+                        val reply = param.args[2] as? Parcel ?: return@createBeforeHook
+                        owner.recentsStatusBar.receive(param.args[1] as Parcel, reply, param.args[3] as Int)
+                        param.result = true
+                        return@createBeforeHook
+                    }
                     val layout = code == HomeLayoutNativeEndpointOS4.TRANSACTION_CODE
                     val hyos = code == HomeLayoutNativeEndpointOS4.HYOS_TRANSACTION_CODE
                     val combined = code == HomeLayoutNativeEndpointOS4.COMBINED_TRANSACTION_CODE
@@ -140,6 +150,48 @@ internal class DockWindowHooks(
                     for (index in 0 until HomeLayoutNativeEndpointOS4.TWEAK_COUNT) {
                         reply.writeInt(if (index < tweaks.size) tweaks[index] else 0)
                     }
+                    val title = result?.title() ?: intArrayOf(12, 12, -1, 0)
+                    for (index in 0 until HomeLayoutNativeEndpointOS4.TITLE_COUNT) {
+                        reply.writeInt(title[index])
+                    }
+                    // UTF-16 units are explicit bounded integers; no native string allocator/GC.
+                    reply.writeInt(0x48435431)
+                    val labels = result?.customTitles() ?: emptyArray<Array<String>>()
+                    reply.writeInt(labels.size)
+                    for (pair in labels) for (text in pair) {
+                        reply.writeInt(text.length)
+                        for (unit in text) reply.writeInt(unit.code)
+                    }
+                    // Optional trailing extension; older native clients ignore it.
+                    reply.writeInt(0x48435731)
+                    reply.writeInt(if (result?.widgetAllowMove() == true) 1 else 0)
+                    reply.writeInt(HomeLayoutNativeEndpointOS4.FOLDER_MAGIC)
+                    val folder = result?.folder() ?: IntArray(HomeLayoutNativeEndpointOS4.FOLDER_COUNT)
+                    for (value in folder) reply.writeInt(value)
+                    reply.writeInt(HomeLayoutNativeEndpointOS4.BACK_GESTURE_MAGIC)
+                    val backGesture = result?.backGesture() ?: intArrayOf(60, 100)
+                    for (value in backGesture) reply.writeInt(value)
+                    reply.writeInt(HomeLayoutNativeEndpointOS4.FOLDER_AUTO_CLOSE_MAGIC)
+                    reply.writeInt(if (result?.folderAutoClose() == true) 1 else 0)
+                    reply.writeInt(0x48434731)
+                    for (value in HomeLayoutNativeEndpointOS4.gestureConfig()) reply.writeInt(value)
+                    reply.writeInt(HomeLayoutNativeEndpointOS4.OBJECT_SCALE_MAGIC)
+                    for (value in result?.objectScales() ?: intArrayOf(0, 100, 0, 100, 0, 100))
+                        reply.writeInt(value)
+                    reply.writeInt(HomeLayoutNativeEndpointOS4.ENDPOINT_DIAGNOSTICS_MAGIC)
+                    reply.writeInt(HomeLayoutNativeEndpointOS4.ENDPOINT_DIAGNOSTICS_SCHEMA)
+                    reply.writeInt(HomeLayoutNativeEndpointOS4.ENDPOINT_REVISION)
+                    reply.writeInt(HomeLayoutNativeEndpointOS4.ENDPOINT_CAPABILITIES)
+                    reply.writeInt(android.os.Process.myPid())
+                    reply.writeInt(HomeLayoutNativeEndpointOS4.DOCK_TITLE_MAGIC)
+                    reply.writeInt(if (result?.dockShowTitle() == true) 1 else 0)
+                    HomeLayoutNativeEndpointOS4.writeRecent(reply,
+                        result?.recent() ?: HomeLayoutNativeEndpointOS4.recentDefaults())
+                    HomeLayoutNativeEndpointOS4.writeDrawer(reply, result?.drawerHideSearch() ?: false)
+                    HomeLayoutNativeEndpointOS4.writePolicies(reply, result?.policies() ?: 0L)
+                    HomeLayoutNativeEndpointOS4.writeDockHorizontal(reply, result?.dockHorizontalDelta() ?: 0)
+                    HomeLayoutNativeEndpointOS4.writeInfiniteScroll(reply, result?.infiniteScroll() ?: false)
+                    HomeLayoutNativeEndpointOS4.writeRecentHeader(reply, result?.recent() ?: HomeLayoutNativeEndpointOS4.recentDefaults())
                     // Appended after every pre-existing field: this endpoint runs in
                     // system_server and the reader in the launcher, and the two processes are
                     // injected independently, so a stale server must not shift the fields an
@@ -178,6 +230,7 @@ internal class DockWindowHooks(
             }
             if (!isLauncher(window, attrs)) return
             owner.service = window.getObjectFieldAs<Any>("mWmService")
+            owner.recentsStatusBar.bind(window, owner.service!!)
             // Unconditional on purpose: this is the *bootstrap* for the provider channel, so
             // gating it on owner.settings.enabled would deadlock. owner.settings.enabled is itself only
             // trustworthy once the provider has answered (see owner.refreshSettings()), and the

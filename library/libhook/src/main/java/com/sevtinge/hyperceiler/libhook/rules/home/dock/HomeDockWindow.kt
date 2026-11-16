@@ -186,6 +186,7 @@ class HomeDockWindow : BaseHook() {
         },
         glassClient::record)
     internal val nativeMotionReply = ThreadLocal<Int>()
+    internal val recentsStatusBar = HomeRecentsStatusBarOS4(glassClient::record)
     internal val layoutEndpoint = HomeLayoutNativeEndpointOS4()
     internal val layoutReply = ThreadLocal<HomeLayoutNativeEndpointOS4.Snapshot>()
     internal val combinedReply = ThreadLocal<HomeLayoutNativeEndpointOS4.CombinedSnapshot>()
@@ -310,6 +311,7 @@ class HomeDockWindow : BaseHook() {
         prefs?.registerOnSharedPreferenceChangeListener(listener)
         registerHotReloadCleanup {
             stopped = true
+            recentsStatusBar.close()
             prefs?.unregisterOnSharedPreferenceChangeListener(listener)
             synchronized(layers) { layers.keys.toList().forEach { removeLayer(it) } }
             glassClient.close()
