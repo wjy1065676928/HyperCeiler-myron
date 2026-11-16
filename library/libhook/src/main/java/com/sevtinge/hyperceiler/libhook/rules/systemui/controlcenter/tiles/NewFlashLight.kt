@@ -75,13 +75,18 @@ object NewFlashLight : TileUtils() {
         // 读取配置
         mode = PrefsBridge.getStringAsInt("security_flash_light_switch", 0)
 
+
         // 设置文件权限
         setPermission(TORCH)
 
         // Hook 相关方法
-        initBrightnessControllerHook()
-        hookBrightnessControl()
-        hookBrightnessUtils()
+        runCatching { initBrightnessControllerHook() }
+            .onFailure { XposedLog.e(TAG, "initBrightnessControllerHook 失败", it) }
+        runCatching { hookBrightnessControl() }
+            .onFailure { XposedLog.e(TAG, "hookBrightnessControl 失败", it) }
+        runCatching { hookBrightnessUtils() }
+            .onFailure { XposedLog.e(TAG, "hookBrightnessUtils 失败", it) }
+
 
         val restoredContext = getHotReloadRuntimeState(STATE_CONTEXT, Context::class.java)
         val restoredController = getHotReloadRuntimeState(STATE_CONTROLLER, Any::class.java)
@@ -130,12 +135,14 @@ object NewFlashLight : TileUtils() {
             return
         }
 
+
         brightnessObserver = object : ContentObserver(Handler(context.mainLooper)) {
             override fun onChange(selfChange: Boolean, uri: Uri?) {
                 super.onChange(selfChange, uri)
 
                 lastFlash = -1
                 isHook = isFlashLightEnabled(context)
+
 
                 if (isHook) {
                     val brightness = getFlashBrightness(context)
@@ -240,6 +247,7 @@ object NewFlashLight : TileUtils() {
 
                 // 计算亮度值
                 val brightness = calculateBrightness(brightnessUtils, value, min, max)
+
 
                 if (brightness > 0) {
                     lastFlash = brightness
@@ -357,12 +365,19 @@ object NewFlashLight : TileUtils() {
     /**
      * 读取最大亮度值
      */
+    @Volatile
+    private var cachedMaxBrightness = -1
+
     private fun getMaxBrightness(): Int {
+        val cached = cachedMaxBrightness
+        if (cached > 0) return cached
         return try {
-            val result = ShellUtils.rootExecCmd("cat $MAX_BRIGHTNESS")
-            result.trim().toInt()
+            val value = ShellUtils.rootExecCmd("cat $MAX_BRIGHTNESS").trim().toInt()
+            cachedMaxBrightness = value
+            value
         } catch (_: Exception) {
-            XposedLog.w(TAG, "Max brightness file not found: $MAX_BRIGHTNESS")
+            XposedLog.e(TAG, "读取 max_brightness 失败，回退 255: $MAX_BRIGHTNESS")
+            cachedMaxBrightness = 255
             255
         }
     }
@@ -395,13 +410,51 @@ object NewFlashLight : TileUtils() {
         write(FLASH_SWITCH, 0)
     }
 
+    /**
+     * 写 sysfs 节点。
+     *
+     * 优先直接 IO：本机 [TORCH] 权限为 0666/0777，SystemUI 可写，
+     * 一次 syscall 即可，滑块每一级都能立刻落盘。
+     * 早期版本每次 fork 一个 su 进程，拖动时进程创建开销 + 线程池排队
+     * 会让写入成批落后，表现就是"一卡一卡"。
+     * 仅在直接写抛异常（SELinux 等）时回退到 root。
+     */
+    // 持久 root shell：一次 fork，之后每条命令只是一次管道写入。
+    // 本机节点标签 sysfs_led_torch，systemui 域无写权限，必须走 root。
+    private var rootShell: Process? = null
+    private var rootStdin: java.io.DataOutputStream? = null
+
+    @Synchronized
+    private fun ensureRootShell(): java.io.DataOutputStream? {
+        rootStdin?.let { return it }
+        return runCatching {
+            val process = ProcessBuilder("su").redirectErrorStream(true).start()
+            rootShell = process
+            java.io.DataOutputStream(process.outputStream).also { rootStdin = it }
+        }.onFailure { XposedLog.e(TAG, "启动 root shell 失败: $it") }.getOrNull()
+    }
+
     private fun write(path: String, value: Int) {
         writeExecutor.submit {
-            try {
-                ProcessBuilder("su", "-c", "echo $value > $path")
-                    .redirectErrorStream(true)
-                    .start()
-            } catch (_: Exception) {}
+
+            // 优先持久 root shell：一次 fork，之后每条只是一次管道写入。
+            // 不能用 File.exists() 预判：systemui 域对 sysfs_led_torch 没有 stat 权限，
+            // exists() 恒为 false，会把所有写入静默跳过。
+            val stdin = ensureRootShell()
+            if (stdin != null) {
+                try {
+                    stdin.write("echo $value > $path\n".toByteArray())
+                    stdin.flush()
+                    return@submit
+                } catch (_: Throwable) {
+                    runCatching { rootShell?.destroy() }
+                    rootStdin = null
+                    rootShell = null
+                }
+            }
+
+            // 兜底：直接写（个别机型 systemui 有此节点写权限）
+            runCatching { java.io.File(path).writeText(value.toString()) }
         }
     }
 
