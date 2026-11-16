@@ -52,3 +52,15 @@
 # --- fan.provider ---
 -keep class fan.provider.Settings** { *; }
 -keep class fan.provider.SettingsLiveData** { *; }
+
+# --- fan.autodensity (miuix-appcompat 4.0.0.28) ---
+# AutoDensityConfig / DensityUtils reach framework internals by reflection to swap the
+# app's ResourcesImpl density. Those classes exist on device but not in the compile-time
+# android.jar, so R8 reports them as missing. Warning-only: the code paths that touch them
+# run on the platform, and -keep above already preserves fan.* so the references stay.
+-dontwarn android.app.ResourcesManager
+-dontwarn android.content.res.CompatibilityInfo
+-dontwarn android.content.res.ResourcesImpl
+-dontwarn android.content.res.ResourcesKey
+-dontwarn android.view.ViewRootImpl$ActivityConfigCallback
+
