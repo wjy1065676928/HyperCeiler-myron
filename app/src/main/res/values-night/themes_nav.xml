@@ -161,7 +161,7 @@
         <item name="windowActionBarOverlay">true</item>
     </style>
 
-    <style name="ContentTheme" parent="@style/Theme.AppCompat.DayNight">
+    <style name="ContentTheme" parent="@style/Theme.Dark">
         <item name="android:actionBarItemBackground">@android:color/transparent</item>
         <item name="android:windowBackground">@color/miuix_default_color_surface_low_dark</item>
         <item name="android:actionBarStyle">@style/ActionBar.ShowTitle</item>
@@ -202,7 +202,7 @@
         <item name="bottomSheetDialogTheme">@style/MiuixBottomSheetDialog</item>
     </style>
 
-    <style name="AboutNavigatorContentTheme" parent="@style/Theme.AppCompat.DayNight">
+    <style name="AboutNavigatorContentTheme" parent="@style/Theme.Dark">
         <item name="android:actionBarItemBackground">@android:color/transparent</item>
 
         <item name="windowSplitActionBar">true</item>
@@ -220,7 +220,7 @@
         <item name="android:windowBackground">@color/miuix_default_color_surface_low_dark</item>
     </style>
 
-    <style name="MiuixBottomSheetDialog" parent="Theme.AppCompat.DayNight">
+    <style name="MiuixBottomSheetDialog" parent="Theme.Dark">
 
         <item name="android:windowFrame">@null</item>
         <item name="android:windowContentOverlay">@null</item>

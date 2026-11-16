@@ -193,7 +193,7 @@
     </style>
 
 
-    <style name="ContentTheme" parent="@style/Theme.AppCompat.DayNight">
+    <style name="ContentTheme" parent="@style/Theme.DayNight">
         <item name="android:actionBarItemBackground">@android:color/transparent</item>
         <item name="android:windowBackground">@color/miuix_default_color_surface_low_light</item>
         <item name="android:actionBarStyle">@style/ActionBar.ShowTitle</item>
@@ -234,7 +234,7 @@
         <item name="bottomSheetDialogTheme">@style/MiuixBottomSheetDialog</item>
     </style>
 
-    <style name="MiuixBottomSheetDialog" parent="Theme.AppCompat.DayNight">
+    <style name="MiuixBottomSheetDialog" parent="Theme.DayNight">
 
         <item name="android:windowFrame">@null</item>
         <item name="android:windowContentOverlay">@null</item>
@@ -254,7 +254,7 @@
         <item name="bottomSheetStyle">@style/Widget.Miuix.BottomSheet.Modal.Light</item>
     </style>
 
-    <style name="AboutNavigatorContentTheme" parent="@style/Theme.AppCompat.DayNight">
+    <style name="AboutNavigatorContentTheme" parent="@style/Theme.DayNight">
         <item name="android:actionBarItemBackground">@android:color/transparent</item>
 
         <item name="windowSplitActionBar">true</item>
