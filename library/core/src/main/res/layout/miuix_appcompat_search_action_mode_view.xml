@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<fan.appcompat.internal.app.widget.SearchActionModeView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/search_panel"
+    style="@style/Widget.SearchActionMode.Input"
+    android:layout_width="match_parent"
+    android:layout_height="@dimen/miuix_appcompat_search_view_default_height"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:paddingStart="@dimen/miuix_appcompat_search_mode_bg_padding">
+
+    <RelativeLayout
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/miuix_appcompat_search_mode_bg_size">
+
+        <androidx.appcompat.widget.AppCompatImageView
+            android:id="@+id/search_text_cancel"
+            style="?attr/miuixAppcompatSearchViewIconStyle"
+            android:layout_alignParentEnd="true"
+            android:layout_marginStart="@dimen/miuix_appcompat_search_action_mode_cancel_text_margin_start"
+            android:layout_marginEnd="@dimen/miuix_appcompat_search_action_mode_cancel_text_margin_end"
+            android:contentDescription="@string/miuix_appcompat_cancel_description"
+            android:src="?attr/miuixAppcompatSearchViewBackIconEnd" />
+
+        <LinearLayout
+            android:id="@+id/search_container"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:addStatesFromChildren="true"
+            android:background="?attr/miuixAppcompatSearchModeEditTextBackground"
+            android:gravity="center_vertical">
+
+            <ImageView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
+                android:paddingStart="@dimen/miuix_appcompat_edit_text_search_bg_icon_padding_start"
+                android:paddingEnd="@dimen/miuix_appcompat_edit_text_search_bg_icon_padding_end"
+                android:scaleType="centerInside"
+                android:src="?attr/miuixAppcompatEditTextSearchIcon" />
+
+            <fan.androidbasewidget.widget.ClearableEditText
+                android:id="@android:id/input"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1.0"
+                android:background="@null"
+                android:drawablePadding="@dimen/miuix_appcompat_edit_text_search_clear_btn_drawable_padding"
+                android:ellipsize="end"
+                android:gravity="center_vertical"
+                android:paddingStart="0dp"
+                android:scrollbars="none"
+                android:textColorHint="?attr/searchEditTextHintColor"
+                android:textDirection="locale"
+                android:textSize="@dimen/miuix_appcompat_search_edit_text_size"
+                android:drawableEnd="?attr/clearEditTextIcon" />
+        </LinearLayout>
+    </RelativeLayout>
+</fan.appcompat.internal.app.widget.SearchActionModeView>
