@@ -27,6 +27,7 @@ import com.sevtinge.hyperceiler.libhook.rules.systemsettings.AllowManageAllNotif
 import com.sevtinge.hyperceiler.libhook.rules.systemsettings.AntiQues;
 import com.sevtinge.hyperceiler.libhook.rules.systemsettings.AppsFreezerEnable;
 import com.sevtinge.hyperceiler.libhook.rules.systemsettings.ControlCenterStyle;
+import com.sevtinge.hyperceiler.libhook.rules.systemsettings.CustomFodAnimation;
 import com.sevtinge.hyperceiler.libhook.rules.systemsettings.EnableSpeedMode;
 import com.sevtinge.hyperceiler.libhook.rules.systemsettings.HyperCeilerSettings;
 import com.sevtinge.hyperceiler.libhook.rules.systemsettings.InternationalBuild;
@@ -74,6 +75,9 @@ public class SystemSettingsB extends BaseLoad {
 
         // 特色功能
         initHook(UnlockTaplusForSettings.INSTANCE, PrefsBridge.getBoolean("content_extension_unlock_taplus"));
+
+        // 指纹动画
+        initHook(CustomFodAnimation.INSTANCE, PrefsBridge.getBoolean("system_settings_custom_fod_animation"));
 
         // 显示与息屏
         initHook(com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isMoreHyperOSVersion(4f)

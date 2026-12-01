@@ -42,3 +42,11 @@ reports/
 
 # Local proprietary launcher firmware fixtures extracted from a supplied APK.
 /firmware/
+frames60/
+fod_video/
+frames120/
+frames60/
+.fod_tmp/
+.compose/
+.chk*/
+frames_2x/

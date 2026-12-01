@@ -1046,6 +1046,8 @@
     <string name="system_settings_new_nfc_page">New NFC page</string>
     <string name="system_settings_new_nfc_page_desc">This feature will prevent Xiaomi Wallet from being selected by the default app on unsupported models</string>
     <string name="system_settings_unlock_xiaomihyperai_entrance">Unlock Xiaomi HyperAI</string>
+    <string name="system_settings_custom_fod_animation">Custom fingerprint animation</string>
+    <string name="system_settings_custom_fod_animation_desc">Adds local animations to the fingerprint animation list. Put webp frames under /sdcard/HyperCeiler/fod_anim/\u003cname\u003e/ with names ending in _number (e.g. fod_00.webp). Selecting one writes only the path, not the type, otherwise the built-in animation overrides it.</string>
     <string name="system_settings_unlock_xiaomihyperai_entrance_desc">The Xiaomi HyperAI option is displayed in the Settings after turned it on. Support for the device\'s AI features is determined by Xiaomi.</string>
     <string name="system_settings_lab_title">Special features</string>
     <string name="system_settings_display_and_lockscreen_title">Display &amp; brightness</string>
@@ -1921,4 +1923,6 @@
     <string name="system_ui_status_bar_follow_summary">Experimental: restart SystemUI and the system process to apply. May affect system stability.</string>
     <string name="system_ui_status_bar_boot_fuse_reset_title">Reset status-bar boot fuse</string>
     <string name="system_ui_status_bar_boot_fuse_reset_summary">Explicitly clear a tripped boot fuse. Restart the target process after resetting.</string>
+    <string name="system_settings_custom_fod_animation_path">Fingerprint animation folder</string>
+    <string name="system_settings_custom_fod_animation_path_desc">Root folder for custom fingerprint animations. One subfolder per animation, containing consecutive frames named fod_00.webp.</string>
 </resources>

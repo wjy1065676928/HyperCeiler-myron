@@ -53,6 +53,19 @@
 
         <SwitchPreference
             android:defaultValue="false"
+            android:key="prefs_key_system_settings_custom_fod_animation"
+            android:summary="@string/system_settings_custom_fod_animation_desc"
+            android:title="@string/system_settings_custom_fod_animation" />
+
+        <EditTextPreference
+            android:defaultValue="/sdcard/HyperCeiler/fod_anim"
+            android:dependency="prefs_key_system_settings_custom_fod_animation"
+            android:key="prefs_key_system_settings_custom_fod_animation_path"
+            android:summary="@string/system_settings_custom_fod_animation_path_desc"
+            android:title="@string/system_settings_custom_fod_animation_path" />
+
+        <SwitchPreference
+            android:defaultValue="false"
             android:key="prefs_key_system_settings_unlock_xiaomihyperai_entrance"
             android:summary="@string/system_settings_unlock_xiaomihyperai_entrance_desc"
             android:title="@string/system_settings_unlock_xiaomihyperai_entrance" />

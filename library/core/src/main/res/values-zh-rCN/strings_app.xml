@@ -1006,6 +1006,8 @@
     <string name="system_settings_new_nfc_page_desc">此功能会导致不支持的机型默认付款应用无法选中小米钱包</string>
     <string name="system_settings_more_vpn_types">显示更多 VPN 类型</string>
     <string name="system_settings_unlock_xiaomihyperai_entrance">解锁小米澎湃 AI 入口</string>
+    <string name="system_settings_custom_fod_animation">自定义指纹动画</string>
+    <string name="system_settings_custom_fod_animation_desc">在指纹动画设置里加入本地动画。把 webp 帧放到 /sdcard/HyperCeiler/fod_anim/\u003c名字\u003e/ 下，文件名以 _数字 结尾（如 fod_00.webp）；选中后只写动画路径、不写类型，否则自定义动画会被内置动画覆盖。</string>
     <string name="system_settings_unlock_xiaomihyperai_entrance_desc">开启后在设置中展示小米澎湃 AI 入口\n设备 AI 功能支持由小米决定</string>
     <string name="system_settings_lab_title">特色功能</string>
     <string name="system_settings_display_and_lockscreen_title">显示与锁屏</string>
@@ -1881,4 +1883,6 @@
     <string name="system_ui_status_bar_follow_summary">实验性功能：需重启 SystemUI 和系统进程后生效，可能影响系统稳定性。</string>
     <string name="system_ui_status_bar_boot_fuse_reset_title">重置状态栏开机熔断</string>
     <string name="system_ui_status_bar_boot_fuse_reset_summary">显式清除已熔断的开机保护。重置后需重启目标进程。</string>
+    <string name="system_settings_custom_fod_animation_path">指纹动画目录</string>
+    <string name="system_settings_custom_fod_animation_path_desc">存放自定义指纹动画的根目录。每个动画一个子文件夹，里面放 fod_00.webp 这样的连续帧。</string>
 </resources>
