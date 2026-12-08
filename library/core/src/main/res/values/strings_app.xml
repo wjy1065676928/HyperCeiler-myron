@@ -1635,6 +1635,8 @@
     <string name="security_center_game_dock_blur_tint2">Custom tint 2</string>
     <string name="security_center_game_dock_blur_tint2_desc">Default value #FFCCFA00</string>
     <string name="security_center_game_dock_blur_tint_alpha">Custom tint opacity</string>
+    <string name="security_center_unlock_game_ai_toolbox">Unlock the AI Game Services tile in game toolbox</string>
+    <string name="security_center_unlock_game_ai_toolbox_summary">Show the AI Game Services tile in the game toolbox, bypassing cloud control, and hide the AI Guide tile</string>
     <string name="migameservice_fix_gameai_joyose_connect">Fix AI game service connector</string>
     <string name="migameservice_fix_gameai_joyose_connect_desc">Fix the race between the AI game service (venus.gameai) and Joyose, so that auto-pick / auto-run can start normally. Requires adding Mi Game Service to the module scope</string>
     <string name="migameservice_ai_pick_interval">Auto-pick recognition interval</string>

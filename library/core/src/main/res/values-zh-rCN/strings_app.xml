@@ -1586,6 +1586,8 @@
     <string name="security_center_game_dock_blur_tint2">自定义色调 2</string>
     <string name="security_center_game_dock_blur_tint2_desc">默认值#FFCCFA00</string>
     <string name="security_center_game_dock_blur_tint_alpha">自定义色调不透明度</string>
+    <string name="security_center_unlock_game_ai_toolbox">解锁游戏工具箱「AI 游戏服务」</string>
+    <string name="security_center_unlock_game_ai_toolbox_summary">在游戏工具箱中显示「AI 游戏服务」磁贴（不受云控限制），并隐藏「AI 攻略」磁贴</string>
     <string name="migameservice_fix_gameai_joyose_connect">修复 AI 游戏服务连接</string>
     <string name="migameservice_fix_gameai_joyose_connect_desc">修复 AI 游戏服务（venus.gameai）与 Joyose 的连接竞态，使自动拾取 / 自动奔跑能正常启动。需将「小米游戏服务」加入模块作用域</string>
     <string name="migameservice_ai_pick_interval">自动拾取识别间隔</string>

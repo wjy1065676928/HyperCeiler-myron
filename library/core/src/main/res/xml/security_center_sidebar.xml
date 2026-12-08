@@ -204,6 +204,12 @@
 
         <SwitchPreference
             android:defaultValue="false"
+            android:key="prefs_key_security_center_unlock_game_ai_toolbox"
+            android:title="@string/security_center_unlock_game_ai_toolbox"
+            android:summary="@string/security_center_unlock_game_ai_toolbox_summary" />
+
+        <SwitchPreference
+            android:defaultValue="false"
             android:key="prefs_key_migameservice_fix_gameai_joyose_connect"
             android:title="@string/migameservice_fix_gameai_joyose_connect"
             android:summary="@string/migameservice_fix_gameai_joyose_connect_desc" />

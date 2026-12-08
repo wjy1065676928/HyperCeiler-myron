@@ -71,6 +71,7 @@ import com.sevtinge.hyperceiler.libhook.rules.securitycenter.sidebar.game.GameDo
 import com.sevtinge.hyperceiler.libhook.rules.securitycenter.sidebar.game.GamePerformanceWildMode;
 import com.sevtinge.hyperceiler.libhook.rules.securitycenter.sidebar.game.RemoveGameToast;
 import com.sevtinge.hyperceiler.libhook.rules.securitycenter.sidebar.game.RemoveMacroBlackList;
+import com.sevtinge.hyperceiler.libhook.rules.securitycenter.sidebar.game.UnlockGameAiToolbox;
 import com.sevtinge.hyperceiler.libhook.rules.securitycenter.sidebar.game.UnlockGunService;
 import com.sevtinge.hyperceiler.libhook.rules.securitycenter.sidebar.video.DisableRemoveScreenHoldOn;
 import com.sevtinge.hyperceiler.libhook.rules.securitycenter.sidebar.video.RemoveVideoTempLimit;
@@ -159,6 +160,7 @@ public class SecurityCenter extends BaseLoad {
         initHook(new VBVideoMode(), PrefsBridge.getBoolean("security_center_unlock_new_vb"));
         initHook(new GamePerformanceWildMode(), PrefsBridge.getBoolean("security_center_game_performance_wild_mode"));
         initHook(GameDockLightBackground.INSTANCE, PrefsBridge.getBoolean("security_center_game_dock_background"));
+        initHook(UnlockGameAiToolbox.INSTANCE, PrefsBridge.getBoolean("security_center_unlock_game_ai_toolbox"));
 
         initHook(new PowerConsumptionRanking(), PrefsBridge.getBoolean("security_center_power_consumption_ranking"));
 
