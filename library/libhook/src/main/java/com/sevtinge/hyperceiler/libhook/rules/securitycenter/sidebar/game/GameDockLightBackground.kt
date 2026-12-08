@@ -53,11 +53,31 @@ import java.lang.reflect.Proxy
 object GameDockLightBackground : BaseHook() {
 
     private const val TAG = "HyperCeiler.GameDock"
-    private const val GLASS = 0xFFF7F7F7.toInt()   // 浅灰实底（窗口级模糊会全屏，暂不启用模糊）
-    private const val CARD = 0x0F000000      // 6% 黑，浅一点的卡片底，避免整体发灰
+    private const val GLASS = 0xFFF7F7F7.toInt()   // 仅采样图/位图兜底用；面板背景走系统模糊
     private const val TEXT_DARK = 0xDE000000.toInt()
     private const val TEXT_DARK2 = 0x99000000.toInt()
     private const val BLUR_RADIUS = 70
+
+    /**
+     * 浅色玻璃的两档色调。
+     *
+     * 【实测依据】n.l() 的真实实现（smali L653-714）：
+     *   setPassWindowBlurEnabled(true)
+     *   setMiBackgroundBlurMode(1)
+     *   setMiBackgroundBlurRadius(50)
+     *   setMiViewBlurMode(1)          <- 与 BackgroundBlurMode 是两个独立开关
+     *   setMiBackgroundBlendColors([Point(0xD1252525, 3), Point(0xFF8C8C8C, 15)])
+     *
+     * 【实测标定】在纯黑背景上测得「全部小窗应用」内容区 lum=199（黑背景贡献 0，
+     * 亮度全来自 tint 叠加）。要让白系 tint 在黑底上叠出同样的合成亮度：
+     *
+     *   合成 = 1 - (1-a1)(1-a2)
+     *   要 0.78 -> a1=0x59(0.35), a2=0xBB(0.73): 1-0.65*0.27 = 0.824
+     *   稍降一档为 a1=0x59, a2=0xB3(0.70):        1-0.65*0.30 = 0.805
+     *   取 a1=0x4D(0.30), a2=0xB3(0.70):          1-0.70*0.30 = 0.79  <- 最贴近 199/255
+     *
+     * 原生第一个色权重小（3）、第二个权重大（15），所以第二档必须是重头。
+     */
 
     // 只处理头部深色位图；sidebar_background 是折叠态抓手，必须保持原样
     private val samplerIds = setOf("iv_game_toolbox_title_dual_bg")
@@ -87,11 +107,132 @@ object GameDockLightBackground : BaseHook() {
             and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         Log.i(TAG, "init pid=${android.os.Process.myPid()} night=$night")
         // 不在 init 时直接 return：深浅色要在每次回调里动态判断，否则切换模式后不生效
-        // 窗口级模糊会全屏糊，改用 MIUI BlurManager 做面板级模糊
+        //
+        // 模糊走系统原生路径，不再自己造背景：
+        //   com.miui.common.utils.n.l(ViewGroup, colorRes, Context) 会给 View 挂
+        //   setPassWindowBlurEnabled / setMiBackgroundBlurMode / setMiBackgroundBlurRadius
+        //   以及 setMiBackgroundBlendColors。
+        // 安全中心自己就在 z1.o() 和 TurboLayout.U() 里调它，所以该做的只是
+        // 把深色混合色换成浅色，而不是用不透明白卡把 blur 盖掉。
+        hookBlendColors()
         hookImageSetters()
         hookTextColor()
         hookRootView()
         hookPanelDraw()
+        // 模糊样式（经典 / 官方结构），由设置页的 ListPreference 切换
+        GameDockBlurStyle.install(
+            inTarget = { v -> inToolbox(v) || isPanelHost(v) },
+            isNight = { v -> isNightCtx(v) }
+        )
+    }
+
+    private fun idOf(v: View): String = idName(v)
+
+    /**
+     * 【重要】为什么不做「玻璃」
+     *
+     * MaterialToken / vq.g.c / setMiViewMaterialType / setMiGlass 这一整套是系统级的**玻璃**
+     * 新材质，由 HyperLight（另一个 LSPosed 模块）注入并开启。
+     * 官方安全中心在没装 HyperLight 时根本走不到这条分支：
+     *
+     *     TurboLayout.S()
+     *       if (vq.g.u(ctx)) {          // 玻璃：w()=bionic_material_supported && s(ctx) && r(ctx)
+     *           vq.g.c(m, MaterialToken)  <- HyperLight 专用
+     *       } else if (vq.g.s(ctx)) {   // 毛玻璃：只看 background_blur_enable
+     *           自定义 radius=100 + 深浅两套 blend
+     *       } else {                   // 无模糊：纯色背景图
+     *       }
+     *
+     * 用户要的是「官方毛玻璃」的外观，所以必须对齐 **毛玻璃**（n.l() / S() 第二分支），
+     * 而不是把 HyperLight 的玻璃材质硬搬进来。此前的玻璃实现已移除。
+     */
+
+    /**
+     * 把 n.g() 收到的深灰混合色换成浅色（兜底）。
+     *
+     * 【为什么只当兜底】全包 9377 个 java 文件里 n.g() 只有一个调用点：
+     * TurboLayout.java:320，即 S() 的第二分支。而「全部小窗应用」走的是 S() 第一分支
+     * （vq.g.c + MaterialToken），根本不经过 n.g。
+     * 更重要的是 z1.o() 走 n.l()，它在内部自建 ArrayList 直接传给 dl.e.f()，
+     * 也不经过 n.g。所以本 hook 在面板主体上从未生效过。
+     *
+     * 【实测修正】上面说「从不生效」是错的，实际日志证明 z1 / p0 都会调 n.g，
+     * 只是它们的父链不在 sidebar_panel_container 内，所以被判定漏掉了。
+     * 现已改用 inDock() 宽口径判定，z1 / p0 均可命中。
+     * 颜色与权重由 GameDockBlurStyle.blendPoints() 决定（经典 / 官方两套）。
+     */
+    private fun hookBlendColors() {
+        try {
+            findAndHookMethod(
+                "com.miui.common.utils.n", "g",
+                View::class.java, java.util.List::class.java,
+                object : IMethodHook {
+                    override fun before(param: HookParam) {
+                        try {
+                            val v = param.args[0] as? View ?: return
+                            if (isNightCtx(v)) return
+                            // 【实测】z1 / p0 是独立容器，不在 sidebar_panel_container
+                            // 的视图树内，inToolbox() 对它们返回 false。
+                            // 所以必须同时用 isPanelHost() 按类名匹配，
+                            // 否则 z1（功能区主体）永远改不到，会保留原生深灰。
+                            if (!inDock(v)) return
+                            val orig = param.args[1] as? java.util.List<*> ?: return
+                            if (orig.isEmpty()) return
+                            // 颜色与权重都交给 GameDockBlurStyle 决定：
+                            //   经典   0x4D/0xB3 白，权重 3/15（不透明白玻璃）
+                            //   官方   0xFF919191 + 0xFFCCFA00，权重 107/106
+                            //          —— 完全照搬 com.miui.dock.allapps.w 的原值
+                            // 实测官方：半径 100 / blend w=107,106
+                            // 实测侧边栏：半径 50 / blend w=3,15
+                            val spec = GameDockBlurStyle.blendPoints()
+                            val replaced = ArrayList<Any>()
+                            for ((idx, item) in orig.withIndex()) {
+                                // 只处理 Point，其它类型原样跳过
+                                if (item !is android.graphics.Point) continue
+                                val (color, weight, _) = spec[idx.coerceAtMost(spec.size - 1)]
+                                replaced.add(android.graphics.Point(color, weight))
+                            }
+                            if (replaced.isNotEmpty()) {
+                                param.args[1] = replaced
+                                Log.i(
+                                    TAG,
+                                    "blend -> ${GameDockBlurStyle.currentStyle()}, " +
+                                        "cls=${v.javaClass.name} n=${replaced.size}"
+                                )
+                            }
+                        } catch (t: Throwable) {
+                            Log.w(TAG, "blend hook fail: $t")
+                        }
+                    }
+                }
+            )
+            Log.i(TAG, "hooked n.g (blend colors)")
+        } catch (t: Throwable) {
+            Log.w(TAG, "n.g hook fail: $t")
+        }
+    }
+
+    /**
+     * 主面板的模糊载体。
+     *
+     * 调用链（TurboLayout.smali L2501-2546，方法 U()）：
+     *     n.k(this, true)                      // TurboLayout 自身
+     *     n.l(this.m (实为 p0), 0x7f06035b, c)  // 真正挂模糊的是 p0
+     * 之后 p0 的 r()/s() 内部：
+     *     n.h(p0, 1)  n.i(p0, 0x32)  n.j(p0, 1)  n.g(p0, list)
+     *
+     * p0 是代码 new 出来的 FrameLayout（TurboLayout.k() L1349），
+     * 既不在 sidebar_panel_container 的 id 链上，也不是 z1，
+     * 所以必须单独放行，否则 blend hook 完全不会生效。
+     */
+    private fun isPanelHost(v: View): Boolean = try {
+        val cn = v.javaClass.name
+        cn.endsWith(".newbox.z1") ||
+            cn.endsWith(".newbox.p0") ||
+            idName(v) == "game_toolbox_main_container" ||
+            idName(v) == "sidebar_panel"
+    } catch (t: Throwable) {
+        false
     }
 
     private fun isNightCtx(v: View): Boolean =
@@ -118,6 +259,24 @@ object GameDockLightBackground : BaseHook() {
         return false
     }
 
+    /**
+     * 是否属于游戏侧边栏（宽口径）。
+     *
+     * 【为何不能用 inToolbox 代替】
+     * inToolbox() 靠向上遍历父链找 sidebar_panel_container，
+     * 但实测发现 z1 / p0 这两个容器**不在** sidebar_panel_container 的视图树内：
+     *   z1 = com.miui.gamebooster.windowmanager.newbox.z1，功能区主体
+     *   p0 = com.miui.gamebooster.windowmanager.newbox.p0，dock 列
+     * 它们各自被 n.l() 单独处理，父链走不到 sidebar_panel_container，
+     * 所以 inToolbox(z1) 永远是 false。
+     *
+     * 只靠 inToolbox 会导致功能区主背景与文字、图标全部漏改，
+     * 表现为浅色模式下功能区仍然是深色/黑色（实测到的问题）。
+     *
+     * 因此所有纹理/文字/图标处理都应该用本函数。
+     */
+    private fun inDock(v: View): Boolean = inToolbox(v) || isPanelHost(v)
+
     /** 文字颜色在任何时候被设置都拦截（解决绑定晚于 attach 的问题） */
     private fun hookTextColor() {
         try {
@@ -128,7 +287,7 @@ object GameDockLightBackground : BaseHook() {
                     override fun before(param: HookParam) {
                         val tv = param.thisObject as? TextView ?: return
                         if (isNightCtx(tv)) return
-                        if (!inToolbox(tv)) return
+                        if (!inDock(tv)) return
                         val c = param.args[0] as? Int ?: return
                         val a = Color.alpha(c)
                         val lum = (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000
@@ -152,7 +311,7 @@ object GameDockLightBackground : BaseHook() {
                     override fun before(param: HookParam) {
                         val tv = param.thisObject as? TextView ?: return
                         if (isNightCtx(tv)) return
-                        if (!inToolbox(tv)) return
+                        if (!inDock(tv)) return
                         val cs = param.args[0] as? android.content.res.ColorStateList ?: return
                         val c = try { cs.defaultColor } catch (t: Throwable) { return }
                         val a = Color.alpha(c)
@@ -178,14 +337,14 @@ object GameDockLightBackground : BaseHook() {
                     override fun before(param: HookParam) {
                         val tv = param.thisObject as? TextView ?: return
                         if (isNightCtx(tv)) return
-                        if (!inToolbox(tv)) return
+                        if (!inDock(tv)) return
                         val c = tv.currentTextColor
                         val a = Color.alpha(c)
                         val lum = (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000
-                        if (inSecondaryPage(tv)) {
-                            // 二级页保持深色底，文字恢复白色
-                            if (lum < 120) tv.setTextColor(0xFFFFFFFF.toInt())
-                        } else if (lum > 120 && a > 40) {
+                        // 不再区分二级页：主面板与「更多工具」等二级页统一走浅色。
+                        // 之前二级页特意保留深底白字，是因为当时没找到正确 hook 点，
+                        // 现在背景已能统一，文字也应该一并转深。
+                        if (lum > 120 && a > 40) {
                             tv.setTextColor(if (a > 150) TEXT_DARK else TEXT_DARK2)
                         }
                     }
@@ -242,10 +401,10 @@ object GameDockLightBackground : BaseHook() {
             override fun after(param: HookParam) {
                 val iv = param.thisObject as? ImageView ?: return
                 if (isNightCtx(iv)) return
-                if (!inToolbox(iv)) return
+                if (!inDock(iv)) return
                 val d = param.args[0] as? Drawable ?: return
                 if (d is android.graphics.drawable.VectorDrawable) {
-                    iv.setColorFilter(0xFF444444.toInt(), PorterDuff.Mode.SRC_IN)
+                    applyIconTint(iv, 0xFF444444.toInt())
                 }
             }
         }
@@ -266,23 +425,18 @@ object GameDockLightBackground : BaseHook() {
                     override fun before(param: HookParam) {
                         val iv = param.thisObject as? ImageView ?: return
                         if (isNightCtx(iv)) return
-                        if (!inToolbox(iv)) return
-                        if (inSecondaryPage(iv)) {
-                            // 二级页保持深色底，图标要原色（白）
-                            if (iv.colorFilter != null) iv.colorFilter = null
-                            return
-                        }
+                        if (!inDock(iv)) return
+                        // 不再跳过二级页：主面板与「更多工具」等二级页统一染深。
+                        // 之前二级页保持原色（白图标），因为当时背景仍是深色。
                         // 功能项图标按 id 统一染深（主面板和二级页共用同一套 item 布局）
                         if (idName(iv) == "function_icon") {
-                            if (iv.colorFilter == null) {
-                                iv.setColorFilter(0xFF333333.toInt(), PorterDuff.Mode.SRC_IN)
-                            }
+                            applyIconTint(iv, 0xFF333333.toInt())
                             return
                         }
                         if (iv.colorFilter == null &&
                             iv.drawable is android.graphics.drawable.VectorDrawable
                         ) {
-                            iv.setColorFilter(0xFF444444.toInt(), PorterDuff.Mode.SRC_IN)
+                            applyIconTint(iv, 0xFF444444.toInt())
                         }
                     }
                 }
@@ -290,6 +444,39 @@ object GameDockLightBackground : BaseHook() {
             Log.i(TAG, "ImageView.onDraw hooked")
         } catch (t: Throwable) {
             Log.w(TAG, "ImageView.onDraw hook fail: $t")
+        }
+    }
+
+    /**
+     * 给图标上色。
+     *
+     * 【为何优先用 imageTintList】
+     * 「更多工具」页面的图标是 com.miui.common.widgets.gif.GifImageView，
+     * 它继承 ImageView（没重写 onDraw），但内部有一个 run() 线程逐帧 setImageBitmap。
+     * 每换一帧，框架会重建 Drawable，并把 **colorFilter 重置为 null**。
+     * 这就是之前 colorFilter 染不上的真实原因，不是“GIF 忽略过滤”。
+     *
+     * imageTintList 是挂在 Drawable 上的 ColorStateList，
+     * 平台在 setImageDrawable/setImageBitmap 后会自动重新应用它，
+     * 所以逐帧切换 Bitmap 也能保持颜色。
+     *
+     * 对普通 ImageView 也先试 tint，不行再回落 colorFilter。
+     */
+    private fun applyIconTint(iv: ImageView, color: Int) {
+        try {
+            val tint = android.content.res.ColorStateList.valueOf(color)
+            if (iv.imageTintList != tint) {
+                iv.imageTintList = tint
+                iv.imageTintMode = PorterDuff.Mode.SRC_IN
+            }
+        } catch (t: Throwable) {
+            // 部分自定义 ImageView 可能抛异常，回落到 colorFilter
+            try {
+                if (iv.colorFilter == null) {
+                    iv.setColorFilter(color, PorterDuff.Mode.SRC_IN)
+                }
+            } catch (_: Throwable) {
+            }
         }
     }
 
@@ -301,15 +488,16 @@ object GameDockLightBackground : BaseHook() {
                     override fun after(param: HookParam) {
                         val v = param.thisObject as? View ?: return
                         if (isNightCtx(v)) return
-                        // 二级页图标是 GifImageView（GIF 忽略 setColorFilter），无法染深，
-                        // 只能保持原深色底以保证可读性，整体跳过
-                        if (inSecondaryPage(v)) return
+                        // 【已修正】以前二级页（「更多工具」）整体跳过，因为那里的图标是
+                        // GifImageView，而 GIF 每帧都会 setImageBitmap，会把 colorFilter 重置掉。
+                        // 现在不再跳过，改为给它上 tint（写在 Drawable 上，换帧不丢）。
                         val name = idName(v)
-                        if (!inToolbox(v)) return
+                        if (!inDock(v)) return
                         when (name) {
-                            // 折叠态抓手（那条线）保持原样，不要动，否则会变成白色块
+                            // 主面板背景由系统 n.l() 的 blur 属性 + 浅色 blendColors 负责，
+                            // 这里千万不要再塞不透明背景，否则把毛玻璃整个盖掉。
+                            // 圆角已由 n.a(this.m, ...) 通过 OutlineProvider 裁好。
                             "game_toolbox_main_container" -> {
-                                v.background = roundedCard(v, 16f)
                                 v.elevation = 8f * v.resources.displayMetrics.density
                             }
                             "iv_game_toolbox_title_dual_bg" -> {
@@ -345,29 +533,21 @@ object GameDockLightBackground : BaseHook() {
                                 lum > 170 && a > 40 -> v.setTextColor(TEXT_DARK2)
                             }
                         }
-                        // 左侧 dock 列（bg=null 透出游戏）-> 同款圆角白卡
+                        // 左侧 dock 列 p0：背景同样交给系统 n.l()（TurboLayout.U() 调的就是它），
+                        // 不要再挂白卡，否则左侧会跟主面板不一致。仅补 elevation。
                         if (v.javaClass.name == "com.miui.gamebooster.windowmanager.newbox.p0") {
-                            v.background = roundedCard(v, 16f)
+                            v.elevation = 8f * v.resources.displayMetrics.density
                         }
                         // 功能项图标染深
                         if (name == "function_icon" && v is ImageView) {
-                            v.setColorFilter(0xFF333333.toInt(), PorterDuff.Mode.SRC_IN)
+                            // 用 tint 而非 colorFilter：GifImageView 逐帧 setImageBitmap
+                            // 会把 colorFilter 重置掉，tint 则会被平台自动重新应用。
+                            applyIconTint(v, 0xFF333333.toInt())
                         }
-                        // 7% 白卡片 -> 可见浅灰，圆角沿用原始值，不要硬编码
-                        val bg = v.background
-                        if (bg is GradientDrawable && isFaintWhite(bg)) {
-                            val nd = GradientDrawable()
-                            nd.shape = GradientDrawable.RECTANGLE
-                            val radii = try { bg.cornerRadii } catch (t: Throwable) { null }
-                            val r = try { bg.cornerRadius } catch (t: Throwable) { 0f }
-                            when {
-                                radii != null -> nd.cornerRadii = radii
-                                r > 0f -> nd.cornerRadius = r
-                                else -> nd.cornerRadius = 12f * v.resources.displayMetrics.density
-                            }
-                            nd.setColor(CARD)
-                            v.background = nd
-                        }
+                        // 【已移除】原先把任何「淡白色 GradientDrawable」重写成 CARD(0x0F000000，
+                        // 6% 黑)。该规则在浅色模式下是错的：MaterialToken 玻璃底和原生 7% 白卡片
+                        // 本身都是淡白色，被这行主动刷上一层黑，面板自然发灰、与「全部小窗应用」对不上。
+                        // 面板背景现在完全交给原生玻璃材质（见 applyMaterialGlass），这里不再插手。
                     }
                 }
             )
@@ -523,14 +703,6 @@ object GameDockLightBackground : BaseHook() {
         return d
     }
 
-    private fun isFaintWhite(d: GradientDrawable): Boolean {
-        return try {
-            val cs = d.color ?: return false
-            val c = cs.defaultColor
-            Color.alpha(c) <= 0x30 && Color.red(c) > 200 && Color.green(c) > 200 && Color.blue(c) > 200
-        } catch (t: Throwable) { false }
-    }
-
     /** 诊断：打印子树类名与背景 */
     private fun dumpTree(v: View, depth: Int) {
         if (depth > 25) return
@@ -552,22 +724,6 @@ object GameDockLightBackground : BaseHook() {
         if (v is ViewGroup) {
             for (i in 0 until v.childCount) dumpTree(v.getChildAt(i), depth + 1)
         }
-    }
-
-    /** 是否位于二级页（这些页面保持原深色） */
-    private fun inSecondaryPage(v: View): Boolean =
-        isInside(v, "game_toolbox_second_container") || isInside(v, "game_toolbox_third_container")
-
-    /** 判断 view 是否位于指定 id 的容器内 */
-    private fun isInside(v: View, ancestorId: String): Boolean {
-        var p: android.view.ViewParent? = v.parent
-        var depth = 0
-        while (p != null && depth < 30) {
-            if (p is View && idName(p) == ancestorId) return true
-            p = p.parent
-            depth++
-        }
-        return false
     }
 
     private fun idName(v: View): String = try {

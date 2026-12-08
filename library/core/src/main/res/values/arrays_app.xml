@@ -1120,4 +1120,14 @@
         <item>include</item>
         <item>exclude</item>
     </string-array>
+
+    <string-array name="security_center_game_dock_blur_style_entries">
+        <item>@string/security_center_game_dock_blur_style_custom</item>
+        <item>@string/security_center_game_dock_blur_style_official</item>
+    </string-array>
+
+    <string-array name="security_center_game_dock_blur_style_values">
+        <item>custom</item>
+        <item>official</item>
+    </string-array>
 </resources>

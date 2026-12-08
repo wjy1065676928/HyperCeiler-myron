@@ -158,7 +158,7 @@ public class SecurityCenter extends BaseLoad {
         initHook(new VideoDolbyOpen(), PrefsBridge.getBoolean("security_center_dolby_open"));
         initHook(new VBVideoMode(), PrefsBridge.getBoolean("security_center_unlock_new_vb"));
         initHook(new GamePerformanceWildMode(), PrefsBridge.getBoolean("security_center_game_performance_wild_mode"));
-        initHook(GameDockLightBackground.INSTANCE, PrefsBridge.getBoolean("security_center_game_dock_light_background"));
+        initHook(GameDockLightBackground.INSTANCE, PrefsBridge.getBoolean("security_center_game_dock_background"));
 
         initHook(new PowerConsumptionRanking(), PrefsBridge.getBoolean("security_center_power_consumption_ranking"));
 

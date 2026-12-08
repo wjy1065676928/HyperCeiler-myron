@@ -168,9 +168,39 @@
 
         <SwitchPreference
             android:defaultValue="false"
-            android:key="prefs_key_security_center_game_dock_light_background"
-            android:title="@string/security_center_game_dock_light_background"
-            android:summary="@string/security_center_game_dock_light_background_desc" />
+            android:key="prefs_key_security_center_game_dock_background"
+            android:title="@string/security_center_game_dock_background"
+            android:summary="@string/security_center_game_dock_background_desc" />
+
+        <fan.preference.DropDownPreference
+            android:defaultValue="custom"
+            android:dependency="prefs_key_security_center_game_dock_background"
+            android:key="prefs_key_security_center_game_dock_blur_style_mode"
+            android:title="@string/security_center_game_dock_blur_style"
+            app:entries="@array/security_center_game_dock_blur_style_entries"
+            app:entryValues="@array/security_center_game_dock_blur_style_values" />
+
+        <ColorPickerPreference
+            android:defaultValue="-7237231"
+            android:key="prefs_key_security_center_game_dock_blur_tint_color"
+            android:summary="@string/security_center_game_dock_blur_tint_desc"
+            android:title="@string/security_center_game_dock_blur_tint" />
+
+        <ColorPickerPreference
+            android:defaultValue="-3343872"
+            android:key="prefs_key_security_center_game_dock_blur_tint_color2"
+            android:summary="@string/security_center_game_dock_blur_tint2_desc"
+            android:title="@string/security_center_game_dock_blur_tint2" />
+
+        <SeekBarPreferenceCompat
+            app:defaultValue="255"
+            android:key="prefs_key_security_center_game_dock_blur_tint_alpha"
+            android:title="@string/security_center_game_dock_blur_tint_alpha"
+            app:format="%s"
+            app:maxValue="255"
+            app:minValue="0"
+            app:showSeekBarValue="true"
+            app:stepValue="1" />
 
         <SwitchPreference
             android:defaultValue="false"
