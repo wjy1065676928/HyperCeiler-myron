@@ -72,6 +72,15 @@ public final class HomeLayoutWire {
         HomeLayoutNativeEndpointOS4.writeShortcutActions(reply, policies);
         reply.writeInt(0x48435443); // HCTC: distinguish forced white from the legacy default.
         reply.writeInt(value != null && value.titleForceWhite() ? 1 : 0);
+        /*
+         * 本分支新增：抽屉「全部应用」标题隐藏开关（title_blank）。
+         *
+         * 必须放在所有上游字段之后。endpoint 在 system_server、reader 在 launcher，
+         * 两个进程独立注入，旧 server 配新 reader 时只有这一个字段回退为关闭，
+         * 前面已读到的字段不受影响。同时也让下次同步上游时不会插进上游字段序列中间。
+         * 对应读取侧：home_layout_config.cpp 的 read_layout_reply 末尾。
+         */
+        reply.writeInt(value == null ? 0 : value.titleBlank());
         String medium=java.util.Arrays.toString(scales);
         if(!medium.equals(lastMediumDiagnostic)) {
             lastMediumDiagnostic=medium;android.util.Log.i("HyperCeiler.HomeConfig","wire scales="+medium);
