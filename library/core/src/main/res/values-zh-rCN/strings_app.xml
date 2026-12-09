@@ -672,6 +672,10 @@
     <string name="system_ui_status_bar_mobile_indicator">隐藏移动网络活动指示器</string>
     <string name="system_ui_status_bar_mobile_type_custom">自定义文本内容</string>
     <string name="system_ui_statusbar_mobile_type_font_size">字体大小</string>
+    <string name="system_ui_statusbar_mobile_type_font_weight">字重</string>
+    <string name="system_ui_statusbar_mobile_type_subscript_size">5GA 下标大小</string>
+    <string name="system_ui_statusbar_mobile_type_subscript_drop">5GA 下标下沉</string>
+    <string name="system_ui_statusbar_mobile_type_ga_right_margin">5GA 额外右间距</string>
     <string name="system_ui_status_bar_battery_style_change_location_title">交换电池图标与百分比位置</string>
     <string name="system_ui_status_bar_battery_style_font_size">电量百分比字体大小</string>
     <string name="system_ui_status_bar_battery_style_font_mark_size">电量百分比符号字体大小</string>
@@ -726,14 +730,18 @@
     <string name="system_ui_status_bar_battery_charging">隐藏充电指示器</string>
     <string name="system_ui_status_bar_battery_icon">隐藏电池图标</string>
     <string name="system_ui_status_bar_battery_style_title">电池自定义</string>
-    <string name="system_ui_statusbar_battery_detail">电池信息</string>
-    <string name="system_ui_statusbar_battery_detail_title">显示电池信息</string>
-    <string name="system_ui_statusbar_battery_detail_enable">显示电池信息</string>
+    <string name="system_ui_statusbar_battery_detail">硬件指示器</string>
+    <string name="system_ui_statusbar_battery_detail_title">硬件指示器</string>
+    <string name="system_ui_statusbar_battery_detail_enable">启用硬件指示器</string>
     <string name="system_ui_statusbar_battery_detail_content_title">显示内容</string>
     <string name="system_ui_statusbar_battery_detail_hide_unit_title">隐藏单位</string>
+    <string name="system_ui_statusbar_battery_detail_temp_source_title">温度来源</string>
+    <string name="system_ui_statusbar_battery_detail_custom_temp_path_title">自定义温度节点路径</string>
+    <string name="system_ui_statusbar_battery_detail_custom_temp_path_summary">读取温度的 sysfs 节点完整路径</string>
     <string name="system_ui_statusbar_battery_detail_at_right_title">右侧显示</string>
     <string name="system_ui_statusbar_battery_detail_temp_decimal_title">温度总显示成小数</string>
     <string name="system_ui_statusbar_battery_detail_positive_title">电流总显示正值</string>
+    <string name="system_ui_statusbar_battery_detail_watt_positive_title">功率总显示正值</string>
     <string name="system_ui_statusbar_battery_detail_fix_current_ratio_title">修复某些设备的电流值比例</string>
     <string name="system_ui_statusbar_battery_detail_single_row_title">单排显示</string>
     <string name="system_ui_statusbar_battery_detail_reverse_order_title">反序</string>
@@ -755,6 +763,11 @@
     <string name="array_hide_unit_all">全部隐藏</string>
     <string name="array_hide_unit_temp">仅隐藏温度单位</string>
     <string name="array_hide_unit_power_current">仅隐藏电流与功率单位</string>
+    <string name="array_temp_source_battery">电池温度</string>
+    <string name="array_temp_source_cpu">CPU 温度（最高核心）</string>
+    <string name="array_temp_source_gpu">GPU 温度</string>
+    <string name="array_temp_source_shell">机身表面温控壳温</string>
+    <string name="array_temp_source_custom">自定义节点</string>
     <string name="system_ui_status_bar_wifi_at_left">WIFI</string>
     <string name="system_ui_status_bar_mobile_network_at_left">移动网络</string>
     <string name="system_ui_status_bar_swap_wifi_and_mobile_network">交换 WIFI 与移动网络</string>
@@ -792,6 +805,8 @@
     <string name="system_ui_statusbar_clock_double_spacing_desc">仅在双排显示下生效</string>
     <string name="system_ui_disable_clock_synch">不同步状态栏时钟设置</string>
     <string name="system_ui_disable_clock_synch_desc">通知中心大时钟不再同步状态栏时钟格式</string>
+    <string name="system_ui_statusbar_clock_transition_anim">优化不同时钟内容切换动画</string>
+    <string name="system_ui_statusbar_clock_transition_anim_desc">实验性功能，可能带来大幅性能消耗或其他问题</string>
     <string name="system_ui_statusbar_clock_pad_show">Pad 相关</string>
     <string name="system_ui_statusbar_clock_pad_hide">隐藏状态栏日期时钟</string>
     <string name="system_ui_statusbar_clock_layout_p">状态栏日期时钟</string>
@@ -804,6 +819,8 @@
     <string name="system_ui_statusbar_clock_editor_b">通知中心大时钟格式</string>
     <string name="system_ui_statusbar_clock_editor_n">通知中心迷你时钟格式</string>
     <string name="system_ui_statusbar_clock_style_f">状态栏时钟排列</string>
+    <string name="system_ui_statusbar_clock_avoid_island">自动避让超级岛</string>
+    <string name="system_ui_statusbar_clock_avoid_island_desc">逐步回退内容，设置固定宽度后不生效</string>
     <string name="system_ui_status_bar_strong_toast_layout">布局</string>
     <string name="system_ui_status_bar_strong_toast_text">信息</string>
     <string name="system_ui_status_bar_strong_toast_test">调试</string>
@@ -849,6 +866,7 @@
     <string name="system_ui_control_center_notification_disable_transparent">禁用透明模式</string>
     <string name="system_ui_control_center_notification_disable_transparent_desc">禁止设置通知背景为非模糊或透明样式</string>
     <string name="system_ui_control_center_media_control_progress">媒体进度条样式</string>
+    <string name="system_ui_control_center_media_control_progress_color_from_media">跟随媒体取色</string>
     <string name="system_ui_control_center_media_control_progress_wavy">波浪</string>
     <string name="system_ui_control_center_media_control_progress_sleek">圆滑</string>
     <string name="system_ui_control_center_media_control_progress_thumb">媒体进度条按钮样式</string>
@@ -930,6 +948,8 @@
     <string name="system_ui_control_center_opt_notification_element_background_color_advanced">增强优化焦点通知背景混色</string>
     <string name="system_ui_control_center_opt_notification_element_background_color_advanced_desc">可能与全屏 AOD 不兼容</string>
     <string name="system_ui_control_center_qs_brightness_top_value_show_title">亮度值显示</string>
+    <string name="system_ui_control_center_brightness_icon_toggle_auto">亮度图标切换自动亮度</string>
+    <string name="system_ui_control_center_brightness_icon_toggle_auto_desc">点击控制中心亮度滑块图标切换自动亮度</string>
     <string name="system_ui_control_center_qs_volume_top_value_show_title">音量值显示</string>
     <string name="system_ui_control_center_zen_fix">勿扰模式修复</string>
     <string name="system_ui_control_center_zen_fix_desc">修复部分设备在勿扰模式依旧响铃</string>
@@ -954,6 +974,8 @@
     <string name="system_ui_remove_miui_multi_win_switch">禁用快捷窗口按钮</string>
     <string name="system_ui_disable_infinitymode_gesture">禁用无极缩放手势</string>
     <string name="system_ui_disable_infinitymode_gesture_sum">仅供 Pad 使用</string>
+    <string name="system_ui_force_freeform_resize">强制所有应用支持无极缩放</string>
+    <string name="system_ui_force_freeform_resize_sum">让所有小窗都能自由调整宽高比，而不是只有固定几档等比尺寸。仅供 Pad 使用。</string>
     <string name="system_ui_disable_miui_multi_win_switch_desc">隐藏常驻的三个小点，包括小窗顶部和 HyperOS for Pad 横屏顶部中间的按钮 (不影响功能使用)</string>
     <string name="system_ui_disable_bottombar">隐藏小窗的手势提示线</string>
     <string name="system_ui_notification_freeform">更多应用通知栏下拉打开小窗</string>
@@ -1021,6 +1043,8 @@
     <string name="system_settings_permission_show_app_up">显示在其他应用上层权限直达</string>
     <string name="system_settings_permission_show_app_up_desc">恢复旧版行为，直接跳转对应应用 \"显示在其他应用上层\" 的权限开关</string>
     <string name="system_settings_permission_accessibility">无障碍服务权限直达</string>
+    <string name="system_settings_permission_accessibility_whitelist">无障碍权限自动授予白名单</string>
+    <string name="system_settings_permission_accessibility_whitelist_desc">名单内的应用请求无障碍权限时自动开启并关闭设置页面</string>
     <string name="system_settings_develop_title">开发者选项</string>
     <string name="system_settings_apps_freezer">强制显示暂停执行已缓存的应用</string>
     <string name="system_settings_apps_freezer_more">开启后可在 \"开发者选项\" 中找到此功能，为强制显示，不保证可用</string>
@@ -1044,6 +1068,8 @@
     <string name="theme_manager_ringtone_picker_off">关闭</string>
     <string name="theme_manager_ringtone_picker_file_browser">文件管理器</string>
     <string name="theme_manager_ringtone_picker_documents_ui">系统文件选择器</string>
+    <string name="theme_manager_force_video_wallpaper_loop">视频壁纸强制循环</string>
+    <string name="theme_manager_force_video_wallpaper_loop_desc">强制视频壁纸循环播放，不受文件名标记限制 (适用于平板等设备)</string>
     <!--万能遥控-->
     <string name="remotecontroller">万能遥控</string>
     <string name="remotecontroller_disable_ad">禁用推广</string>
@@ -1292,6 +1318,7 @@
     <string name="home_title_title_new_install_more">安装新应用时不显示应用标题旁边的指示标</string>
     <string name="home_title_font_size">文本大小 (桌面)</string>
     <string name="home_drawer_title_font_size">文本大小 (抽屉)</string>
+    <string name="home_title_title_color_enable">自定义文本颜色</string>
     <string name="home_title_title_color">文本颜色</string>
     <string name="home_title_animation_speed">动画速度</string>
     <string name="home_title_big_icon_corner">中等图标圆角跟随</string>
@@ -1343,7 +1370,7 @@
     <string name="home_widget_show_miui_widget_desc">在 Android 原生小部件页面显示 HyperOS 小部件</string>
     <string name="home_widget_corner_radius">小部件圆角</string>
     <string name="home_widget_allow_moved_to_minus_one_screen">允许将安卓小部件移动至负一屏</string>
-    <string name="home_widget_resizable">解除小部件大小限制</string>
+    <string name="home_widget_resizable">解除安卓小部件大小限制</string>
     <string name="home_widget_widget_blur_opt">优化小部件背景模糊</string>
     <string name="home_dock">底栏</string>
     <string name="home_animation">动画与效果</string>
@@ -1439,9 +1466,12 @@
     <string name="miui_package_installer_modify">净化页面</string>
     <string name="miui_package_installer_disable_ad">禁用推广</string>
     <string name="miui_package_installer_install_risk">禁用风险检测</string>
+    <string name="miui_package_installer_disable_registration_check">禁用 ICP 备案提示</string>
     <string name="miui_package_installer_disable_cloud_check">阻断云端配置下发</string>
     <string name="miui_package_installer_disable_cloud_check_desc">拦截应用安装时的云端配置请求并伪造空响应，可提升加载速度并绕过断网环境下的安装限制和弹窗</string>
     <string name="miui_package_installer_safe_model_tip">禁用安全守护提示</string>
+    <string name="miui_package_installer_hide_safe_review_tip">隐藏应用商店审核推广</string>
+    <string name="miui_package_installer_hide_safe_review_tip_desc">隐藏安装页面 \"该应用未经小米安全审核\" 的提醒</string>
     <string name="miui_package_installer_count_checking">禁用频繁安装应用检查</string>
     <string name="miui_package_installer_update_system_app">解除系统应用安装限制</string>
     <string name="miui_package_installer_update_system_app_desc">允许任何非系统渠道安装系统应用</string>
@@ -1457,6 +1487,8 @@
     <!--HTML Viewer-->
     <string name="html_viewer">HTML 查看器</string>
     <string name="html_viewer_disable_cloud_control">禁用云控</string>
+    <!--全局搜索-->
+    <string name="quicksearchbox">全局搜索</string>
     <!--智能助理-->
     <string name="personal_assistant">智能助理</string>
     <string name="personal_assistant_unlock_widget_count_limit">解除小部件数量限制</string>
@@ -1472,6 +1504,8 @@
     <string name="powerkeeper_disable_get_display_ctrl_code">禁止获取显示控制码</string>
     <string name="powerkeeper_gms_doze_fix">允许 Google Play 服务在任何时间联网</string>
     <string name="powerkeeper_gms_doze_fix_desc">需要勾选系统框架和“电量和性能”作用域</string>
+    <string name="powerkeeper_unlock_cloud_control">解锁神隐模式云控更新入口</string>
+    <string name="powerkeeper_unlock_cloud_control_desc">允许在稳定版系统中通过拨号 *#*#76937#*#* 进入神隐模式云控更新界面</string>
     <!--屏幕录制-->
     <string name="screenrecorder">屏幕录制</string>
     <string name="screen_recorder_force_support_playback_capture">强制启用原生屏幕录制支持</string>
@@ -1486,6 +1520,8 @@
     <string name="screenshot_unlock_minimum_crop_limit">移除最小裁切图片限制</string>
     <string name="screenshot_unlock_copy_to_clipboard">解锁截图自动写入到剪切板</string>
     <string name="screenshot_unlock_privacy_marking_title">解锁智能隐私打码</string>
+    <string name="screenshot_save_mode_keep_both">保存编辑保留原图</string>
+    <string name="screenshot_save_mode_keep_both_desc">在截屏编辑器中保存编辑结果时保留原截屏</string>
     <string name="screenshot_save_to_pictures_desc">规范截屏保存位置到 Pictures/Screenshots</string>
     <string name="screenshot_device_customize_title">自定义带壳截屏机型</string>
     <string name="screenshot_device_customize_desc">填写请输入 设备代号，有颜色的设备填写应加上后缀，例如：\n- 小米13，填写的内容是 fuxi\n- 小米14 粉色版，填写的内容是 houji_PK</string>
@@ -1597,7 +1633,7 @@
     <string name="security_center_unlock_enhance_contours">解锁影像轮廓增强</string>
     <string name="security_center_unlock_s_resolution">解锁极清播放</string>
     <string name="security_center_remove_vb_temp_limit">移除画质提升温度限制</string>
-    <string name="security_center_remove_vb_temp_limit_summary">温度过高时不再自动禁用「极清播放」「画质提升」等功能，温度过高继续使用这些功能可能会导致设备严重过热，本软件不担责喵。</string>
+    <string name="security_center_remove_vb_temp_limit_summary">温度过高时不再自动禁用 \"极清播放\"、\"画质提升\" 等功能，温度过高继续使用这些功能可能会导致设备严重过热。</string>
     <string name="security_center_hide_sidebar">隐藏侧边栏</string>
     <string name="security_center_leave_open">保留侧滑展开</string>
     <string name="security_center_sidebar_show_suggest">禁止展示推荐应用</string>
@@ -1606,6 +1642,14 @@
     <string name="security_center_sidebar_videobox_title">视频工具箱</string>
     <string name="security_center_sidebar_gamebox_title">游戏工具箱</string>
     <string name="security_center_sidebar_function_title">全局侧边栏功能</string>
+    <string name="security_center_sidebar_bgm_title">听歌识曲</string>
+    <string name="security_center_sidebar_bgm_enable">自定义听歌识曲目标应用</string>
+    <string name="security_center_sidebar_bgm_target_activity">自定义识曲 Activity</string>
+    <string name="security_center_sidebar_bgm_target_activity_summary">输入组件名，例如 com.example.app/.RecognitionActivity，默认为网易云听歌识曲Activity</string>
+    <string name="security_center_sidebar_bgm_hook_route_title">拦截方式</string>
+    <string name="security_center_sidebar_bgm_hook_route_summary">切换 hook 位置。会拦截安全中心发起的Intent并重新构造</string>
+    <string name="security_center_sidebar_bgm_route_security_center_instrumentation">Instrumentation：拦截应用内 Activity 启动请求</string>
+    <string name="security_center_sidebar_bgm_route_security_center_binder">ActivityTaskManager Binder：向系统服务发送启动请求的IPC</string>
     <string name="security_center_game_speed">快速启动游戏</string>
     <string name="security_center_game_speed_desc">在启动游戏时倍速通过开屏动画，仅部分游戏支持</string>
     <string name="security_center_bypass_simlock_miaccount_auth">SIM 卡安全保护跳过登录验证</string>
@@ -1617,6 +1661,8 @@
     <string name="security_center_battery_unlock_low_temp_ext_endurance">解锁低温超级续航</string>
     <string name="secutity_center_battery_show_more_info">显示更多电池信息</string>
     <string name="secutity_center_battery_show_more_info_desc">实验性功能，具体支持显示内容因设备而异</string>
+    <string name="security_center_battery_saver_enable_haptic_feedback">省电模式开启触摸反馈</string>
+    <string name="security_center_battery_saver_lock_fps">省电模式锁定当前帧率</string>
     <string name="security_center_unlock_car_sickness">解锁晕车缓解</string>
     <string name="security_center_unlock_car_sickness_desc">需要 \"弹幕通知\" 支持</string>
     <string name="security_center_disable_offline_info_manager">禁用网络助手离线配置</string>
@@ -1690,6 +1736,14 @@
     <string name="mtb">鲁班 (MTB)</string>
     <string name="mtb_auth">绕过鲁班 (MTB) 鉴权</string>
     <string name="mtb_auth_desc">这是一个高危险性的功能，由此引发的后果全部由用户本人承担，请及时备份基带。</string>
+    <!--密码管理-->
+    <string name="miui_passwords">密码管理</string>
+    <string name="totp_sync">同步动态令牌</string>
+    <string name="totp_sync_desc">补全 动态令牌云同步 功能</string>
+    <!--MI FIDO-->
+    <string name="fido_asm">MI FIDO</string>
+    <string name="unlock_passkeys">解锁通行密钥</string>
+    <string name="unlock_passkeys_desc">允许第三方应用创建和认证通行密钥</string>
     <!--搜狗输入法-->
     <string name="sogou_xiaomi">搜狗输入法小米版</string>
     <string name="sogou_xiaomi_clipboard">解除剪贴板数量限制</string>
@@ -1711,6 +1765,8 @@
     <!--超级小爱-->
     <string name="voiceassist">超级小爱</string>
     <string name="voiceassist_remove_screen_trans_watermark">移除屏幕翻译 \"AI 生成\" 水印</string>
+    <string name="voiceassist_unlock_screen_trans_blacklist">解除屏幕翻译应用黑名单</string>
+    <string name="voiceassist_unlock_screen_trans_blacklist_desc">移除超级小爱屏幕翻译对微信等应用的限制</string>
     <!--照片和视频-->
     <string name="photopicker">照片和视频</string>
     <string name="photopicker_disable_reroute">使用原生照片和文件选择器</string>
@@ -1885,8 +1941,8 @@
     <string name="home_is_rust_no_support">当前 LSPosed 版本不支持 HyperOS Runtime 的Hook。请尝试更新 LSPosed 后重试。</string>
     <string name="home_layout_small_folder_scale_title">小文件夹缩放</string>
     <string name="home_layout_big_folder_scale_title">大文件夹缩放</string>
-    <string name="home_layout_widget_scale_title">小组件缩放</string>
-    <string name="home_layout_independent_scale_desc">独立调整缩放比例，100% 为原始大小</string>
+    <string name="home_layout_widget_scale_title">小部件缩放</string>
+    <string name="home_layout_independent_scale_desc">独立调整缩放比例</string>
     <string name="home_drawer_hide_search">隐藏抽屉搜索框</string>
     <string name="home_layout_hotseats_margin_horizontal_desc">调整底栏图标的左右留白，数值越大图标越靠近中间，重启系统桌面后生效</string>
     <string name="system_ui_status_bar_follow_title">状态栏跟随（实验性）</string>
@@ -1895,4 +1951,266 @@
     <string name="system_ui_status_bar_boot_fuse_reset_summary">显式清除已熔断的开机保护。重置后需重启目标进程。</string>
     <string name="system_settings_custom_fod_animation_path">指纹动画目录</string>
     <string name="system_settings_custom_fod_animation_path_desc">存放自定义指纹动画的根目录。每个动画一个子文件夹，里面放 fod_00.webp 这样的连续帧。</string>
+    <string name="home_layout_medium_folder_horizontal_scale_title">横向中文件夹缩放</string>
+    <string name="home_layout_medium_folder_horizontal_scale_desc">中文件夹就是 3x1 的文件夹</string>
+    <string name="home_layout_medium_folder_vertical_scale_title">纵向中文件夹缩放</string>
+    <string name="home_layout_medium_folder_vertical_scale_desc">中文件夹名字致敬中折叠</string>
+    <string name="carlink">CarWith</string>
+    <string name="carlink_experience_apps_category">体验应用</string>
+    <string name="carlink_experience_apps_enable">解锁自定义体验应用</string>
+    <string name="carlink_experience_apps_enable_desc">为已安装应用写入真实的 CarWith appMode。推荐使用模式 6；部分应用可能不支持嵌入显示，打开后可能出现黑屏。</string>
+    <string name="carlink_experience_apps_mode_6">体验应用 · appMode 6（推荐）</string>
+    <string name="carlink_experience_apps_mode_4">体验应用 · appMode 4</string>
+    <string name="carlink_experience_apps_mode_7">窗口投屏应用 · appMode 7</string>
+    <string name="carlink_experience_apps_empty">未选择应用</string>
+    <string name="carlink_experience_apps_count">已选择 %1$d 个应用</string>
+    <string name="carlink_map_category">地图</string>
+    <string name="carlink_prefer_phone_map">强制使用手机版地图</string>
+    <string name="carlink_prefer_phone_map_desc">从 CarWith 地图候选中隐藏已安装的车机版地图，优先使用高德地图、百度地图和腾讯地图的手机版。切换后需重启 CarWith。</string>
+
+    <string name="home_hook_diagnostics">智能诊断</string>
+    <string name="home_hook_diagnostics_summary">查看系统桌面各项功能的诊断状态与证据</string>
+
+    <string name="home_dock_bg_opacity">不透明度</string>
+    <string name="home_dock_os4_window_hint">需勾选系统框架作用域，并在更新后重启手机</string>
+    <string name="home_dock_os4_style_glass">柔光玻璃</string>
+
+<!-- Names are firmware token translations, never vendor ID tables. -->
+    <string-array name="home_haptic_firmware_names">
+        <item>糖果</item>
+        <item>旋转木马</item>
+        <item>钢片琴</item>
+        <item>童年</item>
+        <item>乡野</item>
+        <item>牛仔</item>
+        <item>仙境</item>
+        <item>幻想</item>
+        <item>郊游</item>
+        <item>欢欣</item>
+        <item>冰拿铁</item>
+        <item>功夫</item>
+        <item>棒棒糖</item>
+        <item>MIX 2 旋律</item>
+        <item>小米旋律</item>
+        <item>小米浩室舞曲</item>
+        <item>小米爵士</item>
+        <item>小米混音</item>
+        <item>山间清泉</item>
+        <item>橙子</item>
+        <item>风铃</item>
+        <item>太空时代</item>
+        <item>玩具机器人</item>
+        <item>活力</item>
+        <item>瓶子轻敲</item>
+        <item>气泡</item>
+        <item>牛蛙</item>
+        <item>迸发</item>
+        <item>鸟鸣</item>
+        <item>金属碰撞</item>
+        <item>水晶</item>
+        <item>渐入</item>
+        <item>渐出</item>
+        <item>长笛</item>
+        <item>清新</item>
+        <item>蛙鸣</item>
+        <item>吉他</item>
+        <item>竖琴</item>
+        <item>新消息到达</item>
+        <item>消息发送</item>
+        <item>瞬间</item>
+        <item>木琴通知</item>
+        <item>魔法药水</item>
+        <item>雷达</item>
+        <item>弹簧</item>
+        <item>掠过</item>
+        <item>上滑手势</item>
+        <item>指纹动画：星球</item>
+        <item>有线充电</item>
+        <item>无线充电</item>
+        <item>解锁失败</item>
+        <item>指纹动画一</item>
+        <item>指纹动画二</item>
+        <item>指纹动画三</item>
+        <item>指纹动画四</item>
+        <item>指纹动画：极光</item>
+        <item>人脸识别失败</item>
+        <item>卸载应用动画</item>
+        <item>卸载确认</item>
+        <item>截屏</item>
+        <item>锁屏相机入口</item>
+        <item>桌面编辑</item>
+        <item>桌面图标选择</item>
+        <item>清理全部任务</item>
+        <item>新建文件夹</item>
+        <item>移除通知</item>
+        <item>清除全部通知</item>
+        <item>NFC 刷卡</item>
+        <item>NFC 刷卡（慢节奏）</item>
+        <item>POCO 旋律</item>
+        <item>游戏倒计时</item>
+        <item>爆炸受伤</item>
+        <item>爆炸场景</item>
+        <item>开门</item>
+        <item>行走脚步</item>
+        <item>匍匐移动</item>
+        <item>开启瞄准镜</item>
+        <item>关闭瞄准镜</item>
+        <item>快速换弹</item>
+        <item>投掷手榴弹</item>
+        <item>中弹受击</item>
+        <item>手榴弹爆炸</item>
+        <item>拳击</item>
+        <item>平底锅敲击</item>
+        <item>使用绷带</item>
+        <item>跳跃</item>
+        <item>飞机飞行</item>
+        <item>打开降落伞</item>
+        <item>收起降落伞</item>
+        <item>载具碰撞</item>
+        <item>越野车行驶</item>
+        <item>轿车行驶</item>
+        <item>摩托车行驶</item>
+        <item>AKM 射击</item>
+        <item>M16A4 射击</item>
+        <item>AWM 射击</item>
+        <item>Mini14 射击</item>
+        <item>VSS 射击</item>
+        <item>QBZ 射击</item>
+        <item>UMP9 射击</item>
+        <item>DP28 射击</item>
+        <item>S1897 射击</item>
+        <item>P18C 射击</item>
+        <item>击败目标</item>
+        <item>爆头命中</item>
+        <item>连续击败目标</item>
+        <item>击败目标（强反馈）</item>
+        <item>爆头命中（强反馈）</item>
+        <item>连续击败（强反馈）</item>
+        <item>手榴弹爆破</item>
+        <item>手榴弹击败目标</item>
+        <item>命中目标</item>
+        <item>安装 C4</item>
+        <item>角色登场</item>
+        <item>开启奖励箱</item>
+        <item>领取任务奖励</item>
+        <item>BLT 武器射击</item>
+        <item>亚特兰蒂斯</item>
+        <item>数字宇宙</item>
+        <item>遐想</item>
+        <item>指纹动画：三角</item>
+        <item>指纹动画：光焰</item>
+        <item>指纹动画：涟漪</item>
+        <item>指纹动画：螺旋</item>
+        <item>游戏工具箱启动</item>
+        <item>返回手势拉动</item>
+        <item>返回手势释放</item>
+        <item>警示提醒</item>
+        <item>轻微否定反馈</item>
+        <item>中性操作反馈</item>
+        <item>肯定反馈</item>
+        <item>录入指纹</item>
+        <item>锁定</item>
+        <item>滑动阻尼</item>
+        <item>完成全部待办</item>
+        <item>卸载图标动画</item>
+        <item>按钮高亮</item>
+        <item>按钮否定反馈</item>
+        <item>按钮触感</item>
+        <item>时钟高亮反馈</item>
+        <item>时钟调节</item>
+        <item>时钟刻度</item>
+        <item>输入框反馈</item>
+        <item>按键高亮</item>
+        <item>按键刻度</item>
+        <item>列表高亮</item>
+        <item>列表滑动</item>
+        <item>选择器滚动</item>
+        <item>弹出窗口</item>
+        <item>滑杆调节</item>
+        <item>开关切换</item>
+        <item>标签切换</item>
+        <item>文本操作</item>
+        <item>轻微过渡</item>
+        <item>界面过渡</item>
+        <item>触感演示视频</item>
+        <item>滑动边缘回弹</item>
+        <item>滑动到底部</item>
+        <item>滑动到顶部</item>
+        <item>滑动标签</item>
+        <item>强烈肯定反馈</item>
+        <item>肯定反馈</item>
+        <item>否定反馈</item>
+        <item>静音切换</item>
+        <item>锁屏</item>
+        <item>指纹解锁</item>
+        <item>充电连接</item>
+        <item>清理通知</item>
+        <item>清理进程</item>
+        <item>卸载应用</item>
+        <item>游戏工具箱启动</item>
+        <item>进入编辑模式</item>
+        <item>相机快门</item>
+        <item>MicOn 触感</item>
+        <item>卡片滑动</item>
+        <item>应答提示一</item>
+        <item>应答提示二</item>
+        <item>点赞</item>
+        <item>点踩</item>
+        <item>长按</item>
+        <item>木吉他</item>
+    </string-array>
+
+    <string name="home_os4_framework_label">依赖系统框架</string>
+
+    <string name="home_recent_modify_animation_summary">向上划走最近任务卡片时，保持卡片大小和不透明度，让卡片直接向上移出屏幕，关闭后恢复系统默认效果</string>
+
+    <string name="home_recent_hide_card_os4_desc">隐藏所选应用的后台卡片\n需要系统界面作用域\n分屏组合中包含所选应用时隐藏整张组合卡片</string>
+
+    <string name="home_recent_haptic_custom">自定义振动效果 ID</string>
+    <string name="home_recent_haptic_effect_id">振动效果 ID</string>
+    <string name="home_recent_haptic_effects">振动效果</string>
+    <string name="home_recent_haptic_picker_title">选择振动效果</string>
+    <string name="home_recent_haptic_preset">预设</string>
+    <string name="home_recent_haptic_selected_preset">%1$s（预设）</string>
+    <string name="home_recent_haptic_enter_id">输入 ID</string>
+    <string name="home_recent_haptic_preview">试听</string>
+    <string name="home_recent_haptic_effects_summary">按名称或 ID 查找，试听并选择振动效果</string>
+    <string name="home_recent_haptic_search">搜索名称或 ID</string>
+    <string name="home_recent_haptic_use">使用此效果</string>
+    <string name="home_recent_haptic_selected_effect">%1$s（ID %2$d）</string>
+    <string name="home_recent_haptic_empty">没有找到匹配的振动效果</string>
+    <string name="home_recent_haptic_loading">正在读取振动效果…</string>
+    <string name="home_recent_haptic_effect_unnamed">设备未公开名称</string>
+    <string name="home_recent_haptic_effect_click">点击</string>
+    <string name="home_recent_haptic_effect_double_click">双击</string>
+    <string name="home_recent_haptic_effect_tick">轻点</string>
+    <string name="home_recent_haptic_effect_thud">重击</string>
+    <string name="home_recent_haptic_effect_pop">弹跳</string>
+    <string name="home_recent_haptic_effect_heavy_click">强力点击</string>
+    <string name="home_recent_haptic_effect_texture_tick">纹理轻点</string>
+    <string name="home_recent_haptic_effect_ringtone">铃声节奏 %1$d</string>
+    <string name="home_recent_haptic_id_invalid">请输入非负十进制或十六进制 ID</string>
+    <string name="home_recent_haptic_inventory_missing">设备未公开完整列表，仅展示已知系统效果。</string>
+    <string name="home_recent_haptic_supported">支持</string>
+    <string name="home_recent_haptic_unsupported">不支持</string>
+    <string name="home_recent_haptic_unknown">支持情况未知</string>
+    <string name="home_recent_haptic_category">卡片振动</string>
+    <string name="home_recent_card_close_haptic">卡片关闭振动自定义</string>
+    <string name="home_recent_card_close_haptic_summary">关闭一张卡片时振动一次</string>
+    <string name="home_recent_card_haptic">卡片滑动振动</string>
+    <string name="home_recent_card_haptic_summary">滑过每张卡片时振动一次</string>
+    <string name="home_recent_card_haptic_type">振动类型</string>
+    <string name="home_recent_card_haptic_preview_unavailable">暂时无法播放振动预览</string>
+    <string name="home_recent_card_haptic_strength">振动强度</string>
+    <string name="home_recent_card_haptic_strength_summary">实际可调强度取决于设备马达的支持情况</string>
+    <string-array name="home_recent_card_haptic_types"><item>轻点</item><item>点击</item><item>重击</item><item>双击</item></string-array>
+    <string name="home_recent_haptic_group_system">系统操作</string>
+    <string name="home_recent_haptic_group_basic">基础触感</string>
+    <string name="home_recent_haptic_group_music">旋律节奏</string>
+    <string name="home_recent_haptic_group_game">游戏反馈</string>
+    <string name="home_recent_haptic_group_device">设备触感</string>
+    <string name="home_recent_haptic_presets_group">常用预设</string>
+
+    <string name="theme_manager_restore_local_import">恢复本地主题导入</string>
+    <string name="theme_manager_restore_local_import_desc">恢复本地主题列表中的原生导入按钮。修改后需重启主题壁纸。实验功能：兼容性取决于应用结构，不改变主题校验逻辑。</string>
 </resources>

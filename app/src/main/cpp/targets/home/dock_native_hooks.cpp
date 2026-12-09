@@ -92,7 +92,7 @@ extern std::atomic<uint32_t> dock_motion_subscribed;
 // Translation-unit boundary for the layout host. Registration and readiness
 // are one operation under the guard lock, so a concurrent guard maintenance
 // pass cannot revoke the guard between the check and the page registration.
-bool home_madvise_protect_range(uintptr_t address, size_t bytes);
+bool home_madvise_protect_range(uintptr_t address, size_t bytes, bool first_render);
 
 namespace {
 constexpr char kTag[] = "HyperCeiler.DockNative";
@@ -1262,29 +1262,33 @@ struct RuntimeContainerProbe {
     std::string path;
     uint64_t inode = 0;
     std::optional<std::pair<uint64_t, uint64_t>> entry;
+    uint64_t retry_at_ns = 0;
 };
 
 constexpr size_t kRuntimeContainerProbeLimit = 8;
-// Only ever touched with `madvise_guard_mutex` held: the dock maintenance
-// path and the layout-side check-and-register path both converge there before
-// touching this cache. Probing an APK reads its tail and central directory, so
-// the answer is cached for the process lifetime instead of once per pass.
+// Both callers hold madvise_guard_mutex. ZIP lookup also returns an empty
+// result on read failure, so only a found entry survives for the cache lifetime.
 std::vector<RuntimeContainerProbe> runtime_container_probes;
 
-/** Stored `libhyper_os_flutter.so` entry of a container, probed at most once. */
 std::optional<std::pair<uint64_t, uint64_t>> runtime_container_entry(
-    const std::string &path, uint64_t inode) {
-    for (const auto &probe : runtime_container_probes) {
-        if (probe.path == path && probe.inode == inode) return probe.entry;
+    std::string_view path, uint64_t inode, uint64_t now_ns) {
+    auto cached = std::ranges::find_if(runtime_container_probes, [&](const auto &probe) {
+        return probe.path == path && probe.inode == inode;
+    });
+    if (cached == runtime_container_probes.end()) {
+        if (runtime_container_probes.size() >= kRuntimeContainerProbeLimit) {
+            // A late executable mapping must get a probe even when preloads
+            // occupied all of the cache entries during startup.
+            runtime_container_probes.erase(runtime_container_probes.begin());
+        }
+        runtime_container_probes.push_back({std::string(path), inode, {}});
+        cached = std::prev(runtime_container_probes.end());
     }
-    if (runtime_container_probes.size() >= kRuntimeContainerProbeLimit) return std::nullopt;
-    RuntimeContainerProbe probe;
-    probe.path = path;
-    probe.inode = inode;
-    probe.entry = nhk::zip_stored_entry(path, "libhyper_os_flutter.so");
-    const auto entry = probe.entry;
-    runtime_container_probes.push_back(std::move(probe));
-    return entry;
+    if (cached->entry || now_ns < cached->retry_at_ns) return cached->entry;
+    cached->entry = nhk::zip_stored_entry(cached->path, "libhyper_os_flutter.so");
+    const uint64_t delay_ns = 5000000000ULL;
+    cached->retry_at_ns = now_ns <= UINT64_MAX - delay_ns ? now_ns + delay_ns : UINT64_MAX;
+    return cached->entry;
 }
 
 /**
@@ -1329,22 +1333,27 @@ bool runtime_candidate_loaded(const std::vector<nhk::FileMapping> &all,
 }
 
 std::optional<RuntimeImageTarget> identify_runtime_image(
-    const std::vector<nhk::FileMapping> &all) {
+    const std::vector<nhk::FileMapping> &all, uint64_t now_ns) {
     for (const auto &mapping : all) {
         if (!flutter_runtime_path(mapping.path)) continue;
         RuntimeImageTarget target{
             std::string(nhk::strip_deleted(mapping.path)), 0, UINT64_MAX};
         if (runtime_candidate_loaded(all, target)) return target;
     }
+    std::vector<std::pair<std::string_view, uint64_t>> checked;
     for (const auto &mapping : all) {
-        if (mapping.writable || mapping.path.empty() || mapping.path.front() != '/') continue;
-        const std::string_view path = nhk::strip_deleted(mapping.path);
-        if (!path.ends_with(".apk")) continue;
-        const auto entry = runtime_container_entry(std::string(path), mapping.inode);
+        // A resource-only APK cannot be the executable Flutter image.
+        if (!mapping.executable || mapping.writable || !mapping.inode) continue;
+        const auto path = nhk::strip_deleted(mapping.path);
+        const auto key = std::pair{path, mapping.inode};
+        if (!path.ends_with(".apk") || std::ranges::find(checked, key) != checked.end()) continue;
+        const bool launcher_apk = path.find("/com.miui.home") != std::string_view::npos;
+        if (!launcher_apk && checked.size() >= kRuntimeContainerProbeLimit) continue;
+        checked.push_back(key);
+        const auto entry = runtime_container_entry(path, mapping.inode, now_ns);
         if (!entry) continue;
         const uint64_t begin = page_down(entry->first);
         const uint64_t end = page_up(entry->first + entry->second);
-        if (mapping.file_offset < begin || mapping.file_offset >= end) continue;
         RuntimeImageTarget target{std::string(path), begin, end};
         if (runtime_candidate_loaded(all, target)) return target;
     }
@@ -1434,7 +1443,7 @@ bool read_pointer_safely(uintptr_t slot, const void *&value) {
  * between must be registered, and a full table refuses the range.
  */
 bool protect_patch_range(uintptr_t address, size_t bytes) {
-    return home_madvise_protect_range(address, bytes);
+    return home_madvise_protect_range(address, bytes, false);
 }
 
 /**
@@ -1612,18 +1621,18 @@ void report_guard_pending(const std::string &key, const std::string &detail) {
         "madvise guard pending: %s", detail.c_str());
 }
 
-void maybe_install_madvise_guard_locked() {
+void maybe_install_madvise_guard_locked(bool first_render = false) {
     // The generation check walks /proc/self/maps, which is not free. The guard settles once and
     // is re-checked every ~40 passes (tens of seconds) instead of every fourth pass.
     static std::atomic<uint32_t> maintain_tick{0};
-    if (maintain_tick.fetch_add(1, std::memory_order_relaxed) % 40U == 0U) {
+    if (!first_render && maintain_tick.fetch_add(1, std::memory_order_relaxed) % 40U == 0U) {
         maintain_madvise_guard();
     }
     static uint64_t retry_at_ns = 0;
     static unsigned pending_failures = 0;
     const uint64_t now_ns = monotonic_now_ns();
     const uint32_t state = madvise_guard_state.load(std::memory_order_acquire);
-    if (state == 0U && now_ns && now_ns < retry_at_ns) return;
+    if (!first_render && state == 0U && now_ns && now_ns < retry_at_ns) return;
     if (state == 1U || state == 2U || state == 4U) return; // Settled (or residual).
     uint32_t expected = 0;
     if (!madvise_guard_state.compare_exchange_strong(expected, 3U,
@@ -1655,12 +1664,17 @@ void maybe_install_madvise_guard_locked() {
             madvise_guard_state.store(0U, std::memory_order_release);
         }
     };
-    const auto stay_pending = [&](const char *reason) {
-        if (pending_failures < 6) ++pending_failures;
-        const uint64_t delay = std::min<uint64_t>(1ULL << pending_failures, 60) * 1000000000ULL;
-        retry_at_ns = now_ns && now_ns <= UINT64_MAX - delay ? now_ns + delay : 0;
-        report_guard_pending(reason, reason);
+    const auto defer_pending = [&](const std::string &key, const std::string &detail) {
+        if (!first_render) {
+            if (pending_failures < 6) ++pending_failures;
+            const uint64_t delay = std::min<uint64_t>(1ULL << pending_failures, 60) * 1000000000ULL;
+            retry_at_ns = now_ns && now_ns <= UINT64_MAX - delay ? now_ns + delay : 0;
+        }
+        report_guard_pending(key, detail);
         madvise_guard_state.store(0U, std::memory_order_release);
+    };
+    const auto stay_pending = [&](const char *reason) {
+        defer_pending(reason, reason);
     };
 
     std::vector<nhk::FileMapping> all; std::string maps_text;
@@ -1671,15 +1685,14 @@ void maybe_install_madvise_guard_locked() {
     // `extractNativeLibs=false` the kernel reports the APK path for the runtime's
     // mappings, so matching on "libhyper_os_flutter.so" alone only ever finds the
     // vendor's transient preload copy - which the spawner dlcloses moments later.
-    const auto target = identify_runtime_image(all);
+    const auto target = identify_runtime_image(all, now_ns);
     if (!target) {
         // Not loaded yet: stay pending and spend no attempt. The runtime may be
         // dlopen'd seconds after the launcher starts, and a budget consumed by
         // "not yet" would end in a permanent give-up before it ever appears.
-        report_guard_pending("runtime-not-mapped",
+        defer_pending("runtime-not-mapped",
             "runtime not mapped across " + std::to_string(all.size())
                 + " file mapping(s)");
-        madvise_guard_state.store(0U, std::memory_order_release);
         return;
     }
     // Stable-snapshot discipline, measured on the *target's own* mappings: the
@@ -1703,9 +1716,8 @@ void maybe_install_madvise_guard_locked() {
         }
     }
     if (header_map == nullptr) {
-        report_guard_pending("runtime-window-empty",
+        defer_pending("runtime-window-empty",
             "no mapping inside the runtime window of " + target->path);
-        madvise_guard_state.store(0U, std::memory_order_release);
         return;
     }
     if (header_map->end - header_map->begin < kGuardHeaderBytes) {
@@ -2041,14 +2053,28 @@ void start_dock_native_motion(Hook hook, Unhook unhook) {
         __android_log_print(ANDROID_LOG_WARN, kTag, "motion worker unavailable");
     }
 }
-// Cross-translation-unit check-and-register operation used by the layout host.
-// The layout worker can reach its first protect_range before the dock health
-// worker gets a turn, so drive one installation pass here. Only state 1
-// authorizes registration; pending/unavailable/residual leave the patch stock.
-bool home_madvise_protect_range(uintptr_t address, size_t bytes) {
+// The Dart image is now mapped, after a worker may have sampled an incomplete
+// Flutter image. Give first layout one validated attempt without inheriting
+// that pending deadline or waiting on the worker.
+bool home_madvise_prepare_first_render() {
+    if (madvise_guard_state.load(std::memory_order_acquire) == 1U) return true;
+    std::unique_lock guard(madvise_guard_mutex, std::try_to_lock);
+    if (!guard.owns_lock()) return false;
+    maybe_install_madvise_guard_locked(true);
+    return madvise_guard_state.load(std::memory_order_acquire) == 1U;
+}
+
+// Only state 1 authorizes registration. First render has already attempted
+// preparation, so each slot only checks and registers under a nonblocking lock.
+bool home_madvise_protect_range(uintptr_t address, size_t bytes, bool first_render) {
     if (bytes == 0 || nhk::add_overflows(address, bytes)) return false;
-    std::lock_guard guard(madvise_guard_mutex);
-    maybe_install_madvise_guard_locked();
+    std::unique_lock guard(madvise_guard_mutex, std::defer_lock);
+    if (first_render) {
+        if (!guard.try_lock()) return false;
+    } else {
+        guard.lock();
+        maybe_install_madvise_guard_locked();
+    }
     if (madvise_guard_state.load(std::memory_order_acquire) != 1U) return false;
     const uint64_t page = host_page_size();
     const uintptr_t first = static_cast<uintptr_t>(page_down(address));

@@ -55,6 +55,7 @@ public final class HomeQuickSwitchSystemUIOS4 extends BaseHook {
         try {
             Context system=ContextUtils.getContextNoError(ContextUtils.FlAG_ONLY_ANDROID);
             if(system==null)throw new IllegalStateException("package context not ready");
+            if(!ensureDexKitLibraryLoaded(system))throw new IllegalStateException("libdexkit.so unavailable in SystemUI process");
             android.content.pm.ApplicationInfo app=system.getPackageManager().getApplicationInfo(
                 "com.android.systemui",android.content.pm.PackageManager.GET_SHARED_LIBRARY_FILES);
             java.util.Set<String> sources=new java.util.LinkedHashSet<>();sources.add(app.sourceDir);
@@ -73,6 +74,48 @@ public final class HomeQuickSwitchSystemUIOS4 extends BaseHook {
             if(finish==null)throw new NoSuchMethodException("original back cleanup contract");
             return true;
         }catch(Exception ex){log("source-set resolution declined",ex);return false;}
+    }
+    /**
+     * 改动日志 (2026.12.06)：
+     * SystemUI 进程里这条规则是唯一的 DexKit 使用者，而它直接用 DexKitBridge.create() 扫多份 dex，
+     * 绕过了 DexKitCacheManager 的按需加载，于是 libdexkit.so 从未被 System.loadLibrary 加载过。
+     * 设备日志（25102RKBEC / OS4.0.8.0，模块 r4858）表现为
+     * `UnsatisfiedLinkError: No implementation found for long DexKitBridge.nativeInitDexKit ... is the library loaded`，
+     * initDexKit 整条失败、速切手势不生效；其他进程里因为先有别的 DexKit 规则跑过，才掩盖了这个问题。
+     * 这里按 `System.loadLibrary` → 模块 nativeLibraryDir 绝对路径 的顺序兜底
+     * （与 NativeHomeHooksOS4#loadLibrary 同一套兜底思路）。
+     */
+    private static volatile boolean dexKitLibraryLoaded;
+    private static boolean ensureDexKitLibraryLoaded(Context system) {
+        if(dexKitLibraryLoaded)return true;
+        synchronized(HomeQuickSwitchSystemUIOS4.class) {
+            if(dexKitLibraryLoaded)return true;
+            Throwable failure=null;
+            try {
+                System.loadLibrary("dexkit");
+            }catch(Throwable first) {
+                failure=first;
+                try {
+                    String directory=system.getPackageManager()
+                        .getApplicationInfo("com.sevtinge.hyperceiler",0).nativeLibraryDir;
+                    if(directory!=null&&!directory.isEmpty()) {
+                        System.load(directory+"/libdexkit.so");
+                        failure=null;
+                    }
+                }catch(Throwable second) {
+                    second.addSuppressed(first);
+                    failure=second;
+                }
+            }
+            if(failure==null) {
+                dexKitLibraryLoaded=true;
+            }else if(failure instanceof Exception) {
+                log("dexkit native library unavailable",(Exception)failure);
+            }else {
+                log("dexkit native library unavailable: "+failure,null);
+            }
+            return dexKitLibraryLoaded;
+        }
     }
     private static Field onlyField(Class<?> owner,Class<?> type) throws Exception {
         Field found=null;
@@ -219,20 +262,40 @@ public final class HomeQuickSwitchSystemUIOS4 extends BaseHook {
             return s;
         }
     }
+    private final Runnable refreshTask=this::refresh;
+    private static boolean isRelevantUri(Uri uri) {
+        if(uri==null)return true;
+        String s=uri.toString();
+        return s.endsWith("/pref")||s.contains("home_navigation_quick_back")
+            ||s.contains("allow_hook")||s.contains("framework_api_allow_hook");
+    }
     private synchronized void install(Context app) {
         if(closed||worker!=null||!"com.android.systemui".equals(app.getPackageName()))return;
         context=app;HandlerThread thread=new HandlerThread("HC-QuickSwitch");thread.start();worker=new Handler(thread.getLooper());
-        ContentObserver observer=new ContentObserver(worker){@Override public void onChange(boolean self){refresh();}};
-        app.getContentResolver().registerContentObserver(ROOT,true,observer);worker.post(this::refresh);
-        registerHotReloadCleanup(()->{app.getContentResolver().unregisterContentObserver(observer);thread.quitSafely();});
+        ContentObserver observer=new ContentObserver(worker){
+            @Override public void onChange(boolean self){onChange(self,null);}
+            @Override public void onChange(boolean self,Uri uri){
+                if(closed||!isRelevantUri(uri))return;
+                worker.removeCallbacks(refreshTask);
+                worker.postDelayed(refreshTask,150);
+            }
+        };
+        app.getContentResolver().registerContentObserver(ROOT,true,observer);worker.post(refreshTask);
+        registerHotReloadCleanup(()->{worker.removeCallbacks(refreshTask);app.getContentResolver().unregisterContentObserver(observer);thread.quitSafely();});
     }
     private void refresh() {
         boolean value=false;
         try(Cursor c=context.getContentResolver().query(Uri.withAppendedPath(ROOT,"home_gestures"),null,null,null,null)) {
             if(c!=null&&c.moveToFirst()&&c.getInt(0)==1){int i=c.getColumnIndex("home_navigation_quick_back");value=i>=0&&!c.isNull(i)&&c.getInt(i)==1;}
         }catch(Exception ex){log("snapshot declined",ex);}
-        synchronized(guard){revision++;enabled=value;for(HomeQuickSwitchState s:receivers.values())s.retired=true;trackers.clear();receivers.clear();}
-        log("config quick="+value+" revision="+revision,null);
+        boolean changed;
+        long rev;
+        synchronized(guard){
+            changed=revision==0||enabled!=value;
+            if(changed){revision++;enabled=value;for(HomeQuickSwitchState s:receivers.values())s.retired=true;trackers.clear();receivers.clear();}
+            rev=revision;
+        }
+        if(changed)log("config quick="+value+" revision="+rev,null);
     }
     private void complete(HomeQuickSwitchState s) {
         if(closed||worker==null||!s.complete(SystemClock.uptimeMillis(),revision,enabled))return;

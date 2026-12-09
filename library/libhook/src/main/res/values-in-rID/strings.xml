@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="security_center_battery_design_capacity">Kapasitas Desain</string>
+    <string name="security_center_battery_full_capacity">Kapasitas Aktual</string>
+    <string name="security_center_battery_capacity_format">%1$d mAh</string>
+    <string name="security_center_battery_max_capacity">Kapasitas Maksimum</string>
+    <string name="security_center_battery_cycle_count">Jumlah Siklus</string>
+    <string name="security_center_battery_voltage">Tegangan Baterai</string>
+    <string name="security_center_battery_technology">Teknologi Baterai</string>
+    <string name="security_center_battery_status">Status Baterai</string>
+    <string name="security_center_battery_current_now">Arus Saat Ini</string>
+    <string name="security_center_battery_capacity_level">Tingkat Kapasitas</string>
+    <string name="security_center_battery_time_to_full">Waktu Hingga Penuh</string>
+    <string name="security_center_battery_status_charging">Mengisi daya</string>
+    <string name="security_center_battery_status_discharging">Mengosongkan</string>
+    <string name="security_center_battery_status_not_charging">Tidak mengisi daya</string>
+    <string name="security_center_battery_status_full">Penuh</string>
+    <string name="security_center_battery_health_good">Normal</string>
+    <string name="security_center_battery_health_overheat">Panas berlebih</string>
+    <string name="security_center_battery_health_dead">Rusak</string>
+    <string name="security_center_battery_health_over_voltage">Tegangan berlebih</string>
+    <string name="security_center_battery_health_cold">Dingin</string>
+    <string name="security_center_battery_days_to_full_charge">Hari Hingga Penuh</string>
+    <string name="security_center_battery_days_format">%1$d hari</string>
+    <string name="security_center_battery_days_less_than_one">&lt; 1 hari</string>
+    <string name="security_center_battery_days_ready">Pengisian Berikutnya</string>
+    <string name="security_center_battery_dialog_schedule_title">Jadwalkan Pengisian Penuh Berikutnya</string>
+    <string name="security_center_battery_dialog_schedule_message" formatted="false">Isi daya hingga 100% pada pengisian daya berikutnya?\n\nSistem akan mengisi daya hingga 100% saat pengisi daya dicolokkan berikutnya, lalu memulihkan batas 80% dan memulai kembali siklus 30 hari.</string>
+    <string name="security_center_battery_dialog_schedule_confirm">Jadwalkan</string>
+    <string name="security_center_battery_dialog_cancel_title">Batalkan Pengisian Penuh Terjadwal</string>
+    <string name="security_center_battery_dialog_cancel_message" formatted="false">Pengisian daya berikutnya telah dijadwalkan hingga 100%. Batalkan dan pulihkan siklus perlindungan 30 hari?</string>
+    <string name="security_center_battery_dialog_cancel_confirm">Pulihkan Perlindungan</string>
+    <string name="security_center_battery_toast_scheduled">Dijadwalkan untuk terisi penuh berikutnya</string>
+    <string name="security_center_battery_toast_cancelled">Siklus perlindungan 30 hari dipulihkan</string>
+    <string name="security_center_battery_dialog_dismiss">Batal</string>
+</resources>

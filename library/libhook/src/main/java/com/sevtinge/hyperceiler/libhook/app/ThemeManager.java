@@ -24,6 +24,8 @@ import com.sevtinge.hyperceiler.libhook.base.BaseLoad;
 import com.sevtinge.hyperceiler.libhook.rules.thememanager.AllowDownloadMore;
 import com.sevtinge.hyperceiler.libhook.rules.thememanager.AllowThirdTheme;
 import com.sevtinge.hyperceiler.libhook.rules.thememanager.DisableThemeAdNew;
+import com.sevtinge.hyperceiler.libhook.rules.thememanager.ForceVideoWallpaperLoop;
+import com.sevtinge.hyperceiler.libhook.rules.thememanager.RestoreLocalThemeImport;
 import com.sevtinge.hyperceiler.libhook.rules.thememanager.RingtonePickerUseFileBrowser;
 import com.sevtinge.hyperceiler.libhook.rules.thememanager.UnlockAIWallPaper;
 
@@ -33,10 +35,15 @@ public class ThemeManager extends BaseLoad {
 
     @Override
     public void onPackageLoaded() {
-        initHook(new AllowThirdTheme(), PrefsBridge.getBoolean("system_framework_allow_third_theme"));
+        // 非 DexKit 规则
         initHook(new DisableThemeAdNew(), PrefsBridge.getBoolean("various_theme_disable_ads"));
+        initHook(new RestoreLocalThemeImport(), PrefsBridge.getBoolean("theme_manager_restore_local_import"));
+
+        // DexKit 规则（集中入队，统一并行解析）
+        initHook(new AllowThirdTheme(), PrefsBridge.getBoolean("system_framework_allow_third_theme"));
         initHook(new AllowDownloadMore(), PrefsBridge.getBoolean("theme_manager_allow_download_more"));
         initHook(UnlockAIWallPaper.INSTANCE, PrefsBridge.getBoolean("theme_manager_unlock_ai_wallpaper"));
+        initHook(ForceVideoWallpaperLoop.INSTANCE, PrefsBridge.getBoolean("theme_manager_force_video_wallpaper_loop"));
         initHook(RingtonePickerUseFileBrowser.INSTANCE, RingtonePickerUseFileBrowser.INSTANCE.isEnabled());
     }
 

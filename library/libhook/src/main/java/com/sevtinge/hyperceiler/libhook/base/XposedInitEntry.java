@@ -39,6 +39,7 @@ import com.sevtinge.hyperceiler.libhook.safecrash.CrashMonitor;
 import com.sevtinge.hyperceiler.libhook.utils.api.ContextUtils;
 import com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper;
 import com.sevtinge.hyperceiler.libhook.utils.api.ThreadPoolManager;
+import com.sevtinge.hyperceiler.libhook.utils.hookapi.tool.AppsTool;
 
 import java.util.HashMap;
 import java.util.Objects;
@@ -236,6 +237,7 @@ public class XposedInitEntry extends XposedModule {
         HookDiagnostics.deferred(true);
         BaseLoad.beginHotReloadVerification();
         try {
+            ModuleResourceRetirement retirement = ModuleResourceRetirement.prepare(param.getSavedInstanceState());
             AutomaticHotReloadResult result = EzXposed.restoreHotReloadedAutomatically(
                 this,
                 param,
@@ -248,6 +250,17 @@ public class XposedInitEntry extends XposedModule {
                 }
             );
             BaseLoad.verifyHotReloadInitialization();
+            if (retirement != null) {
+                boolean detached = retirement.finish();
+                ModuleResourceRetirement.rememberRetiredLoader(retirement.getOldLoader());
+                Context activeContext = EzXposed.getAppContextOrNull();
+                if (activeContext != null) {
+                    AppsTool.ensureHostModuleResources(activeContext);
+                }
+                XposedLog.i(TAG, processName, detached
+                    ? "Previous resource provider detached; shared ApkAssets remain reference-owned."
+                    : "Previous resource provider retained; loader detachment could not be verified.");
+            }
             XposedLog.i(TAG, processName,
                 "Hot reload hook transition completed: " + result.getInstalledHookCount()
                     + " logical hook(s), " + result.getAtomicallyReplacedHookCount()
@@ -281,9 +294,17 @@ public class XposedInitEntry extends XposedModule {
      * spring. Probing here — before rule selection, on the plain module entry — removes that whole
      * class of failure and makes the outcome observable in logcat.</p>
      */
+    private static boolean supportsNativeHomeHooks() {
+        // libHyperCeilerNative.so targets the HyperOS 4+ Flutter/Rust launcher
+        // (libapp.so / libapp_launcher.so / libhyper_os_flutter.so). Loading it
+        // on HyperOS 3 and earlier starts permanent native workers that have no
+        // target images in the legacy Java launcher.
+        return DeviceHelper.System.isMoreHyperOSVersion(4f);
+    }
+
     private void probeLauncherNativeEntry() {
         final String name = processName;
-        if (name == null || !name.startsWith(LAUNCHER_PACKAGE)) return;
+        if (name == null || !name.startsWith(LAUNCHER_PACKAGE) || !supportsNativeHomeHooks()) return;
         try {
             ModuleLog.i(LAUNCHER_ENTRY_TAG,
                 "stage=module-entry pkg=" + LAUNCHER_PACKAGE + " process=" + name);
@@ -340,7 +361,8 @@ public class XposedInitEntry extends XposedModule {
             // Preferences are now known to be initialized. Let the launcher recovery slot decide
             // internally whether a deferred load or bootstrap-config repair is still pending; this
             // must not depend on whether bootstrap itself observed `prefsInited`.
-            if (retryingPrefs && processName != null && processName.startsWith(LAUNCHER_PACKAGE)) {
+            if (retryingPrefs && processName != null && processName.startsWith(LAUNCHER_PACKAGE)
+                    && supportsNativeHomeHooks()) {
                 NativeHomeHooksOS4.INSTANCE.onPreferencesReadyAfterRetry();
             }
             attachHookLogLevelObserver(target.isSystemServer());

@@ -70,6 +70,7 @@ public class SunlightModeTile extends TileUtils {
     // 系统设置键
     private static final String SETTING_SCREEN_BRIGHTNESS = "screen_brightness";
     private static final String SETTING_SCREEN_BRIGHTNESS_MODE = "screen_brightness_mode";
+    private static final String SETTING_SCREEN_BRIGHTNESS_CUSTOM_MODE = "screen_brightness_custom_mode";
     private static final String SETTING_SUNLIGHT_MODE = "sunlight_mode";
 
     // 附加字段键
@@ -638,9 +639,30 @@ public class SunlightModeTile extends TileUtils {
     // ==================== 内容观察者 ====================
 
     /**
+     * 读取自定义亮度模式；未设置时写入默认值 0 并返回。
+     */
+    private int getCustomBrightnessMode(Context context) {
+        try {
+            return Settings.System.getInt(context.getContentResolver(), SETTING_SCREEN_BRIGHTNESS_CUSTOM_MODE);
+        } catch (Settings.SettingNotFoundException e) {
+            setCustomBrightnessMode(context, 0);
+            return 0;
+        }
+    }
+
+    private void setCustomBrightnessMode(Context context, int value) {
+        Settings.System.putInt(context.getContentResolver(), SETTING_SCREEN_BRIGHTNESS_CUSTOM_MODE, value);
+    }
+
+    /**
      * 注册内容观察者
      */
     private void registerContentObserver(TileContext ctx, Context context) {
+        unregisterContentObserver(ctx, context);
+
+        // 确保自定义亮度模式设置存在
+        getCustomBrightnessMode(context);
+
         ContentObserver observer = new ContentObserver(new Handler(context.getMainLooper())) {
             @Override
             public void onChange(boolean selfChange, @Nullable Uri uri) {

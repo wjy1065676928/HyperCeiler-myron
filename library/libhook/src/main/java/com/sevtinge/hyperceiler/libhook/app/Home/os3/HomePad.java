@@ -89,6 +89,7 @@ import com.sevtinge.hyperceiler.libhook.rules.home.title.IconTitleCustomization;
 import com.sevtinge.hyperceiler.libhook.rules.home.title.TitleFontSize;
 import com.sevtinge.hyperceiler.libhook.rules.home.widget.AllWidgetAnimation;
 import com.sevtinge.hyperceiler.libhook.rules.home.widget.AlwaysShowMiuiWidget;
+import com.sevtinge.hyperceiler.libhook.rules.home.widget.ResizableWidgets;
 
 import java.util.Objects;
 
@@ -101,10 +102,6 @@ public class HomePad extends BaseLoad {
         boolean gesturesEnabled = PrefsBridge.getBoolean("home_gesture_enable");
         boolean hasCornerGestureAction = PrefsBridge.getInt("home_navigation_assist_left_slide_action", 0) > 0
             || PrefsBridge.getInt("home_navigation_assist_right_slide_action", 0) > 0;
-        boolean hasScreenSwipeAction = PrefsBridge.getInt("home_gesture_up_swipe_action", 0) > 0
-            || PrefsBridge.getInt("home_gesture_down_swipe_action", 0) > 0
-            || PrefsBridge.getInt("home_gesture_up_swipe2_action", 0) > 0
-            || PrefsBridge.getInt("home_gesture_down_swipe2_action", 0) > 0;
         boolean hasGestureLineAction = PrefsBridge.getInt("home_gesture_line_long_press_action", 0) > 0
             || PrefsBridge.getInt("home_gesture_line_double_click_action", 0) > 0;
 
@@ -113,7 +110,8 @@ public class HomePad extends BaseLoad {
         initHook(new PredictiveBackProgress(), PrefsBridge.getBoolean("home_navigation_predictive_progress"));
         initHook(new CornerSlide(), gesturesEnabled && hasCornerGestureAction);
         initHook(new DoubleTap(), gesturesEnabled && PrefsBridge.getInt("home_gesture_double_tap_action", 0) > 0);
-        initHook(new ScreenSwipe(), gesturesEnabled && hasScreenSwipeAction);
+        // Keep the listener alive so selecting the first swipe action can take effect immediately.
+        initHook(new ScreenSwipe(), gesturesEnabled);
         initHook(new ShakeDevice(), gesturesEnabled && PrefsBridge.getInt("home_gesture_shake_action", 0) > 0);
         initHook(GestureLine.INSTANCE, gesturesEnabled && hasGestureLineAction);
         initHook(new BackGestureAreaHeight(), PrefsBridge.getInt("home_navigation_back_area_height", 60) != 60);
@@ -198,6 +196,7 @@ public class HomePad extends BaseLoad {
         // 小部件
         initHook(new AllWidgetAnimation(), PrefsBridge.getBoolean("home_widget_all_widget_animation"));
         initHook(AlwaysShowMiuiWidget.INSTANCE, PrefsBridge.getBoolean("home_widget_show_miui_widget"));
+        initHook(ResizableWidgets.INSTANCE, PrefsBridge.getBoolean("home_widget_resizable"));
 
         // 其他
         initHook(new FreeformShortcutMenu(), PrefsBridge.getBoolean("home_other_tasks_shortcut_menu"));

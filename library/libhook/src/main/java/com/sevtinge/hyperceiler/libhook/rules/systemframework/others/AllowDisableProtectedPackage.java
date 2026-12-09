@@ -43,16 +43,13 @@ public class AllowDisableProtectedPackage extends BaseHook {
             }
         }, int.class, String.class);
 
-        // HyperOS (miui-services.jar) 冻结拦截本体
-        // shouldRestrictEnabledSettingsChange(String, int, int) -> void
-        // 命中即跳过原方法（setResult(null)），放行 pm disable / disable-user
-        findAndHookMethod("com.android.server.pm.PackageManagerServiceImpl",
-            "shouldRestrictEnabledSettingsChange", String.class, int.class, int.class,
-            new IMethodHook() {
+        // HyperOS (miui-services.jar) 冻结拦截本体：放行受保护应用的 pm disable / disable-user
+        findAndChainMethod("com.android.server.pm.PackageManagerServiceImpl",
+            "shouldRestrictEnabledSettingsChange", new XposedInterface.Hooker() {
                 @Override
-                public void before(HookParam param) {
-                    param.setResult(null);
+                public Object intercept(@NonNull XposedInterface.Chain chain) {
+                    return null;
                 }
-            });
+            }, String.class, int.class, int.class);
     }
 }

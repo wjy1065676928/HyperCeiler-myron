@@ -29,10 +29,12 @@ import com.sevtinge.hyperceiler.libhook.rules.packageinstaller.DisableAppInfoUpl
 import com.sevtinge.hyperceiler.libhook.rules.packageinstaller.DisableCloudCheck;
 import com.sevtinge.hyperceiler.libhook.rules.packageinstaller.DisableCountChecking;
 import com.sevtinge.hyperceiler.libhook.rules.packageinstaller.DisableInstallerFullSafeVersion;
+import com.sevtinge.hyperceiler.libhook.rules.packageinstaller.DisableRegistrationCheck;
 import com.sevtinge.hyperceiler.libhook.rules.packageinstaller.DisableSafeModelTip;
 import com.sevtinge.hyperceiler.libhook.rules.packageinstaller.DisplayMoreApkInfoNew;
 import com.sevtinge.hyperceiler.libhook.rules.packageinstaller.InstallRiskDisable;
 import com.sevtinge.hyperceiler.libhook.rules.packageinstaller.InstallSource;
+import com.sevtinge.hyperceiler.libhook.rules.packageinstaller.InstallerWarningFilter;
 
 @HookBase(targetPackage = "com.miui.packageinstaller")
 public class PackageInstaller extends BaseLoad {
@@ -48,6 +50,9 @@ public class PackageInstaller extends BaseLoad {
 
         // 禁用风险检测
         initHook(InstallRiskDisable.INSTANCE, PrefsBridge.getBoolean("miui_package_installer_install_risk"));
+
+        // 禁用 ICP 备案提示
+        initHook(new DisableRegistrationCheck(), PrefsBridge.getBoolean("miui_package_installer_disable_registration_check"));
 
         // 阻断云端配置下发
         initHook(DisableCloudCheck.INSTANCE, PrefsBridge.getBoolean("miui_package_installer_disable_cloud_check"));
@@ -71,6 +76,9 @@ public class PackageInstaller extends BaseLoad {
 
         // 禁用安装前后上传应用信息, 开启后会无法扫描病毒
         initHook(DisableAppInfoUpload.INSTANCE, PrefsBridge.getBoolean("miui_package_installer_upload_appinfo"));
+        initHook(InstallerWarningFilter.INSTANCE,
+            PrefsBridge.getBoolean("miui_package_installer_upload_appinfo")
+                || PrefsBridge.getBoolean("miui_package_installer_hide_safe_review_tip"));
 
     }
 }

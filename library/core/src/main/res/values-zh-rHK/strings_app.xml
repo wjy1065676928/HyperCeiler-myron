@@ -711,6 +711,8 @@
     <string name="system_ui_statusbar_clock_editor_b">通知中心大時鐘格式</string>
     <string name="system_ui_statusbar_clock_editor_n">通知中心迷你時鐘格式</string>
     <string name="system_ui_statusbar_clock_style_f">狀態欄時鐘排列</string>
+    <string name="system_ui_statusbar_clock_avoid_island">自動避讓超級島</string>
+    <string name="system_ui_statusbar_clock_avoid_island_desc">逐步回退內容，設置固定寬度後不生效</string>
     <string name="system_ui_status_bar_strong_toast_layout">佈局</string>
     <string name="system_ui_status_bar_strong_toast_text">訊息</string>
     <string name="system_ui_status_bar_strong_toast_test">偵錯</string>
@@ -824,6 +826,8 @@
     <string name="system_ui_control_center_opt_notification_element_background_color_advanced">增強優化焦點通知背景混色</string>
     <string name="system_ui_control_center_opt_notification_element_background_color_advanced_desc">可能與全屏 AOD 不兼容</string>
     <string name="system_ui_control_center_qs_brightness_top_value_show_title">亮度值顯示</string>
+    <string name="system_ui_control_center_brightness_icon_toggle_auto">亮度圖示切換自動亮度</string>
+    <string name="system_ui_control_center_brightness_icon_toggle_auto_desc">點按控制中心亮度滑桿圖示以切換自動亮度</string>
     <string name="system_ui_control_center_qs_volume_top_value_show_title">音量值顯示</string>
     <string name="system_ui_control_center_zen_fix">勿擾模式修復</string>
     <string name="system_ui_control_center_zen_fix_desc">修復部分裝置在勿擾模式依舊響鈴</string>
@@ -903,6 +907,8 @@
     <string name="system_settings_permission_show_app_up">顯示在其他應用程式上層權限直達</string>
     <string name="system_settings_permission_show_app_up_desc">還原舊版行為，直接跳轉對應應用程式 \"顯示在其他應用程式上層\" 的權限開關</string>
     <string name="system_settings_permission_accessibility">無障碍服務權限直達</string>
+    <string name="system_settings_permission_accessibility_whitelist">無障礙權限自動授予白名單</string>
+    <string name="system_settings_permission_accessibility_whitelist_desc">名單內的應用程式請求無障礙權限時自動開啟並關閉設定頁面</string>
     <string name="system_settings_develop_title">開發者選項</string>
     <string name="system_settings_apps_freezer">強制顯示暫停執行已緩存的應用程式</string>
     <string name="system_settings_apps_freezer_more">開啟後可在 \"開發者選項\" 中找到此功能，為強制顯示，不保證可用</string>
@@ -925,6 +931,8 @@
     <string name="theme_manager_diable_ads_desc">將 \"猜你喜歡\" 的廣告替換為空白卡片，其餘位置的廣告將完全移除</string>
     <string name="theme_manager_allow_download_more">允許在未登錄的情况下下載更多内容</string>
     <string name="theme_manager_allow_download_more_desc">允許在未登錄的情况下下載超過 10 個内容</string>
+    <string name="theme_manager_force_video_wallpaper_loop">影片桌布強制循環</string>
+    <string name="theme_manager_force_video_wallpaper_loop_desc">強制影片桌布循環播放，不受檔案名標記限制 (適用於平板等裝置)</string>
     <!--remotecontroller-->
     <string name="remotecontroller">萬能遥控</string>
     <string name="remotecontroller_disable_ad">禁用推廣</string>
@@ -1150,6 +1158,7 @@
     <string name="home_title_title_new_install_more">安裝新應用程式時不顯示應程式標題旁邊的指示標</string>
     <string name="home_title_font_size">文本大小 (桌面)</string>
     <string name="home_drawer_title_font_size">文本大小 (抽屜)</string>
+    <string name="home_title_title_color_enable">自訂文本顏色</string>
     <string name="home_title_title_color">文本顏色</string>
     <string name="home_title_animation_speed">動畫速度</string>
     <string name="home_title_big_icon_corner">中等圖示圓角跟随</string>
@@ -1199,7 +1208,7 @@
     <string name="home_widget_show_miui_widget_desc">在 Android 原生小部件頁面顯示 HyperOS 小部件</string>
     <string name="home_widget_corner_radius">小部件圓角</string>
     <string name="home_widget_allow_moved_to_minus_one_screen">允許將安卓小部件移動至負一屏</string>
-    <string name="home_widget_resizable">解除小部件大小限制</string>
+    <string name="home_widget_resizable">解除安卓小部件大小限制</string>
     <string name="home_widget_widget_blur_opt">優化小部件背景模糊</string>
     <string name="home_dock">底欄</string>
     <string name="home_dock_bg_enable">添加 Dock 欄背景</string>
@@ -1282,7 +1291,10 @@
     <string name="miui_package_installer_modify">净化頁面</string>
     <string name="miui_package_installer_disable_ad">禁用推廣</string>
     <string name="miui_package_installer_install_risk">禁用風險檢測</string>
+    <string name="miui_package_installer_disable_registration_check">停用 ICP 備案提示</string>
     <string name="miui_package_installer_safe_model_tip">禁用安全守護提示</string>
+    <string name="miui_package_installer_hide_safe_review_tip">隱藏小米安全審核提醒</string>
+    <string name="miui_package_installer_hide_safe_review_tip_desc">隱藏安裝頁面「該應用程式未經小米安全審核」的提醒</string>
     <string name="miui_package_installer_count_checking">禁用頻繁安裝應用程式檢查</string>
     <string name="miui_package_installer_update_system_app">解除系統應用程式安裝限制</string>
     <string name="miui_package_installer_update_system_app_desc">允許任何非系統渠道安裝系統應用程式</string>
@@ -1312,6 +1324,8 @@
     <string name="powerkeeper_prevent_recovery_of_battery_optimization_whitelist">禁止恢復電池優化白名單</string>
     <string name="powerkeeper_disable_get_display_ctrl_code">禁止獲取顯示控制碼</string>
     <string name="powerkeeper_gms_doze_fix">允許 Google Play 服務在任何時間聯網</string>
+    <string name="powerkeeper_unlock_cloud_control">解鎖神隱模式雲控更新入口</string>
+    <string name="powerkeeper_unlock_cloud_control_desc">允許在穩定版系統中透過撥號 *#*#76937#*#* 進入神隱模式雲控更新介面</string>
     <!--Screen Recorder-->
     <string name="screenrecorder">熒幕錄制</string>
     <string name="screen_recorder_force_support_playback_capture">強制啟用原生熒幕錄制支持</string>
@@ -1418,7 +1432,7 @@
     <string name="security_center_unlock_enhance_contours">解鎖影像輪廓增強</string>
     <string name="security_center_unlock_s_resolution">解鎖極清播放</string>
     <string name="security_center_remove_vb_temp_limit">移除畫質提升溫度限制</string>
-    <string name="security_center_remove_vb_temp_limit_summary">溫度過高時不再自動禁用「極清播放」「畫質提升」等功能，溫度過高繼續使用這些功能可能會導致設備嚴重過熱，本軟件不擔責喵</string>
+    <string name="security_center_remove_vb_temp_limit_summary">溫度過高時不再自動禁用「極清播放」「畫質提升」等功能，溫度過高繼續使用這些功能可能會導致設備嚴重過熱。</string>
     <string name="security_center_hide_sidebar">隱藏側邊欄</string>
     <string name="security_center_leave_open">保留側滑展開</string>
     <string name="security_center_sidebar_show_suggest">禁止展示推薦應用程式</string>
@@ -1427,6 +1441,14 @@
     <string name="security_center_sidebar_videobox_title">視頻工具箱</string>
     <string name="security_center_sidebar_gamebox_title">遊戲工具箱</string>
     <string name="security_center_sidebar_function_title">全局側邊欄功能</string>
+    <string name="security_center_sidebar_bgm_title">聽歌識曲</string>
+    <string name="security_center_sidebar_bgm_enable">自訂聽歌識曲目標應用程式</string>
+    <string name="security_center_sidebar_bgm_target_activity">自訂識曲 Activity</string>
+    <string name="security_center_sidebar_bgm_target_activity_summary">輸入元件名稱，例如 com.example.app/.RecognitionActivity，預設為網易雲音樂聽歌識曲 Activity</string>
+    <string name="security_center_sidebar_bgm_hook_route_title">攔截方式</string>
+    <string name="security_center_sidebar_bgm_hook_route_summary">切換 hook 位置。會攔截安全中心發起的 Intent 並重新構造</string>
+    <string name="security_center_sidebar_bgm_route_security_center_instrumentation">Instrumentation：攔截應用程式內 Activity 啟動請求</string>
+    <string name="security_center_sidebar_bgm_route_security_center_binder">ActivityTaskManager Binder：透過 IPC 向系統服務傳送啟動請求</string>
     <string name="security_center_game_speed">快速啟動遊戲</string>
     <string name="security_center_game_speed_desc">在啟動遊戲時倍速通過開屏動畫，僅部分遊戲支持</string>
     <string name="security_center_bypass_simlock_miaccount_auth">SIM 卡安全保護跳過登錄驗證</string>
@@ -1746,4 +1768,7 @@
     <string name="system_ui_status_bar_follow_summary">實驗性功能：需重新啟動 SystemUI 和系統程序後生效，可能影響系統穩定性。</string>
     <string name="system_ui_status_bar_boot_fuse_reset_title">重置狀態欄開機熔斷</string>
     <string name="system_ui_status_bar_boot_fuse_reset_summary">明確清除已熔斷的開機保護。重置後需重新啟動目標程序。</string>
+    <string name="home_os4_framework_label">依賴系統框架</string>
+    <string name="voiceassist_unlock_screen_trans_blacklist">解除螢幕翻譯應用程式黑名單</string>
+    <string name="voiceassist_unlock_screen_trans_blacklist_desc">移除超級小愛螢幕翻譯對微信等應用程式的限制</string>
 </resources>

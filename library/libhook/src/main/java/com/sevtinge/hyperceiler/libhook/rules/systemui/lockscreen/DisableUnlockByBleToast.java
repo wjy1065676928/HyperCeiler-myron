@@ -22,51 +22,76 @@ import android.content.Context;
 import android.widget.Toast;
 
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
-import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
-import java.util.Objects;
+import java.util.Collections;
+import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
+import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 public class DisableUnlockByBleToast extends BaseHook {
+    private static final String BLE_UNLOCK_RES_NAME =
+        "com.android.systemui:string/miui_keyguard_ble_unlock_succeed_msg";
+
+    private volatile int mBleUnlockResId;
+    private final AtomicBoolean mToastHooksInstalled = new AtomicBoolean(false);
+    private final Set<Toast> mBlockedToasts =
+        Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+
     @Override
     public void init() {
-        findAndHookMethod("com.android.keyguard.KeyguardSecurityContainerController$3", "dismiss", boolean.class, int.class, boolean.class, "com.android.keyguard.KeyguardSecurityModel$SecurityMode", new IMethodHook() {
+        IMethodHook bleScopeHook = new IMethodHook() {
             @Override
             public void before(HookParam param) {
-                findAndHookMethod(Toast.class, "makeText", Context.class, int.class, int.class, new IMethodHook() {
-                    @Override
-                    public void before(HookParam param) {
-                        String resName = ((Context) param.getArgs()[0]).getResources().getResourceName((int) param.getArgs()[1]);
-                        if (Objects.equals(resName, "com.android.systemui:string/miui_keyguard_ble_unlock_succeed_msg"))
-                            findAndHookMethod(Toast.class, "show", new IMethodHook() {
-                                @Override
-                                public void before(HookParam param) {
-                                    param.setResult(null);
-                                }
-                            });
-                    }
-                });
+                ensureToastHooksInstalled();
             }
-        });
-        findAndHookMethod("com.android.keyguard.MiuiBleUnlockHelper", "tryUnlockByBle", new IMethodHook() {
+        };
+
+        findAndHookMethod(
+            "com.android.keyguard.KeyguardSecurityContainerController$3",
+            "dismiss",
+            boolean.class,
+            int.class,
+            boolean.class,
+            "com.android.keyguard.KeyguardSecurityModel$SecurityMode",
+            bleScopeHook
+        );
+        findAndHookMethod("com.android.keyguard.MiuiBleUnlockHelper", "tryUnlockByBle", bleScopeHook);
+    }
+
+    private void ensureToastHooksInstalled() {
+        if (!mToastHooksInstalled.compareAndSet(false, true)) return;
+
+        findAndHookMethod(Toast.class, "makeText", Context.class, int.class, int.class, new IMethodHook() {
             @Override
-            public void before(HookParam param) {
-                findAndHookMethod(Toast.class, "makeText", Context.class, int.class, int.class, new IMethodHook() {
-                    @Override
-                    public void before(HookParam param) {
-                        String resName = ((Context) param.getArgs()[0]).getResources().getResourceName((int) param.getArgs()[1]);
-                        if (Objects.equals(resName, "com.android.systemui:string/miui_keyguard_ble_unlock_succeed_msg"))
-                            findAndHookMethod(Toast.class, "show", new IMethodHook() {
-                                @Override
-                                public void before(HookParam param) {
-                                    param.setResult(null);
-                                }
-                            });
+            public void after(HookParam param) {
+                Context ctx = (Context) param.getArgs()[0];
+                int resId = (int) param.getArgs()[1];
+                if (ctx == null) return;
+                try {
+                    int blockedId = mBleUnlockResId;
+                    if (blockedId == 0) {
+                        blockedId = ctx.getResources().getIdentifier(BLE_UNLOCK_RES_NAME, null, null);
+                        mBleUnlockResId = blockedId;
                     }
-                });
+                    if (blockedId != 0 && resId == blockedId && param.getResult() instanceof Toast toast) {
+                        mBlockedToasts.add(toast);
+                    }
+                } catch (Throwable ignored) {
+                }
             }
         });
 
+        findAndHookMethod(Toast.class, "show", new IMethodHook() {
+            @Override
+            public void before(HookParam param) {
+                Object self = param.getThisObject();
+                if (self instanceof Toast toast && mBlockedToasts.remove(toast)) {
+                    param.setResult(null);
+                }
+            }
+        });
     }
 }

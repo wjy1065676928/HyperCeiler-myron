@@ -81,6 +81,11 @@
 
         <SwitchPreference
             android:defaultValue="false"
+            android:key="prefs_key_system_settings_router_use_default_browser"
+            android:title="@string/system_settings_router_use_default_browser" />
+
+        <SwitchPreference
+            android:defaultValue="false"
             android:key="prefs_key_system_settings_linkturbo"
             android:title="@string/system_settings_linkturbo" />
 
@@ -141,6 +146,12 @@
             android:defaultValue="false"
             android:key="prefs_key_system_settings_permission_accessibility"
             android:title="@string/system_settings_permission_accessibility" />
+
+        <Preference
+            android:dependency="prefs_key_system_settings_permission_accessibility"
+            android:key="prefs_key_system_settings_permission_accessibility_whitelist"
+            android:summary="@string/system_settings_permission_accessibility_whitelist_desc"
+            android:title="@string/system_settings_permission_accessibility_whitelist" />
 
     </PreferenceCategory>
 

@@ -710,18 +710,26 @@
     <string name="system_ui_status_bar_mobile_indicator">Hide mobile network activity indicators</string>
     <string name="system_ui_status_bar_mobile_type_custom">Custom text</string>
     <string name="system_ui_statusbar_mobile_type_font_size">Font size</string>
+    <string name="system_ui_statusbar_mobile_type_font_weight">Font weight</string>
+    <string name="system_ui_statusbar_mobile_type_subscript_size">5GA subscript size</string>
+    <string name="system_ui_statusbar_mobile_type_subscript_drop">5GA subscript drop</string>
+    <string name="system_ui_statusbar_mobile_type_ga_right_margin">5GA extra right margin</string>
     <string name="system_ui_status_bar_battery_style_change_location_title">Swap battery icon and percentage</string>
     <string name="system_ui_status_bar_battery_style_font_size">Battery percentage font size</string>
     <string name="system_ui_status_bar_battery_style_font_mark_size">Battery percentage symbol font size</string>
     <string name="system_ui_status_bar_battery_style_vertical_offset">Up and down offset of battery percentage symbol</string>
-    <string name="system_ui_statusbar_battery_detail">Battery info</string>
-    <string name="system_ui_statusbar_battery_detail_title">Display battery info</string>
-    <string name="system_ui_statusbar_battery_detail_enable">Display battery info</string>
+    <string name="system_ui_statusbar_battery_detail">Hardware indicator</string>
+    <string name="system_ui_statusbar_battery_detail_title">Hardware indicator</string>
+    <string name="system_ui_statusbar_battery_detail_enable">Enable hardware indicator</string>
     <string name="system_ui_statusbar_battery_detail_content_title">Display content</string>
     <string name="system_ui_statusbar_battery_detail_hide_unit_title">Hide unit</string>
+    <string name="system_ui_statusbar_battery_detail_temp_source_title">Temperature source</string>
+    <string name="system_ui_statusbar_battery_detail_custom_temp_path_title">Custom temperature node path</string>
+    <string name="system_ui_statusbar_battery_detail_custom_temp_path_summary">Full path to the sysfs node for reading temperature</string>
     <string name="system_ui_statusbar_battery_detail_at_right_title">Display on the right</string>
     <string name="system_ui_statusbar_battery_detail_temp_decimal_title">Temperature is always displayed as a decimal</string>
     <string name="system_ui_statusbar_battery_detail_positive_title">Current value is always positive</string>
+    <string name="system_ui_statusbar_battery_detail_watt_positive_title">Wattage value is always positive</string>
     <string name="system_ui_statusbar_battery_detail_fix_current_ratio_title">Fix current value ratio on some devices</string>
     <string name="system_ui_statusbar_battery_detail_single_row_title">Display in single row</string>
     <string name="system_ui_statusbar_battery_detail_reverse_order_title">Reverse order</string>
@@ -743,6 +751,11 @@
     <string name="array_hide_unit_all">Hide all</string>
     <string name="array_hide_unit_temp">Hide temperature unit</string>
     <string name="array_hide_unit_power_current">Hide current and power unit</string>
+    <string name="array_temp_source_battery">Battery</string>
+    <string name="array_temp_source_cpu">CPU (Highest core)</string>
+    <string name="array_temp_source_gpu">GPU</string>
+    <string name="array_temp_source_shell">Device shell / Skin</string>
+    <string name="array_temp_source_custom">Custom node</string>
     <string name="system_ui_statusbar_iconmanage_wifi_title">Wi-Fi</string>
     <string name="system_ui_statusbar_iconmanage_bluetooth_title">Bluetooth</string>
     <string name="system_ui_statusbar_iconmanage_mobile_title">Mobile network</string>
@@ -834,6 +847,8 @@
     <string name="system_ui_statusbar_clock_editor_p">Status bar date clock format</string>
     <string name="system_ui_disable_clock_synch">Don\'t sync status bar clock settings</string>
     <string name="system_ui_disable_clock_synch_desc">The big Notification shade clock is no longer synchronized with the status bar clock format</string>
+    <string name="system_ui_statusbar_clock_transition_anim">Optimize clock content transition animation</string>
+    <string name="system_ui_statusbar_clock_transition_anim_desc">Experimental feature, may cause significant performance overhead or other issues</string>
     <string name="system_ui_statusbar_clock_show">Show</string>
     <string name="system_ui_statusbar_clock_layout_s">Status bar clock</string>
     <string name="system_ui_statusbar_clock_layout_b">Notification shade big clock</string>
@@ -842,6 +857,8 @@
     <string name="system_ui_statusbar_clock_editor_b">Notification shade big clock format</string>
     <string name="system_ui_statusbar_clock_editor_n">Notification shade mini clock format</string>
     <string name="system_ui_statusbar_clock_style_f">Status bar clock arrangement</string>
+    <string name="system_ui_statusbar_clock_avoid_island">Auto-avoid Super Island</string>
+    <string name="system_ui_statusbar_clock_avoid_island_desc">Progressively fall back displayed content; does not take effect when fixed width is set</string>
     <string name="system_ui_status_bar_strong_toast_layout">Layout</string>
     <string name="system_ui_status_bar_strong_toast_text">Information</string>
     <string name="system_ui_status_bar_strong_toast_test">Debug</string>
@@ -892,6 +909,7 @@
     <string name="system_ui_control_center_notification_disable_transparent">Disable transparent mode</string>
     <string name="system_ui_control_center_notification_disable_transparent_desc">Disable set notification background to transparent</string>
     <string name="system_ui_control_center_media_control_progress">Progress bar</string>
+    <string name="system_ui_control_center_media_control_progress_color_from_media">Use media color</string>
     <string name="system_ui_control_center_media_control_unlock_custom_actions">Remove custom action restrictions of some music app</string>
     <string name="system_ui_control_center_media_control_progress_wavy">Wavy</string>
     <string name="system_ui_control_center_media_control_progress_sleek">Sleek</string>
@@ -979,6 +997,8 @@
     <string name="system_ui_control_center_opt_notification_element_background_color_advanced">Enhance focus on the notification background</string>
     <string name="system_ui_control_center_opt_notification_element_background_color_advanced_desc">May be incompatible with full-screen AOD</string>
     <string name="system_ui_control_center_qs_brightness_top_value_show_title">Display brightness value</string>
+    <string name="system_ui_control_center_brightness_icon_toggle_auto">Brightness icon toggles auto brightness</string>
+    <string name="system_ui_control_center_brightness_icon_toggle_auto_desc">Tap the brightness slider icon in Control Center to toggle auto-brightness</string>
     <string name="system_ui_control_center_qs_volume_top_value_show_title">Display volume value</string>
     <string name="system_ui_control_center_zen_fix">DND mode fix</string>
     <string name="system_ui_control_center_zen_fix_desc">Fix some devices still ring when in DND mode</string>
@@ -994,6 +1014,8 @@
     <string name="system_ui_remove_miui_multi_win_switch">Disable Split screen button</string>
     <string name="system_ui_disable_infinitymode_gesture">Disable infinite zoom gestures</string>
     <string name="system_ui_disable_infinitymode_gesture_sum">Only for tablets</string>
+    <string name="system_ui_force_freeform_resize">Force free window resizing for all apps</string>
+    <string name="system_ui_force_freeform_resize_sum">Let every floating window be resized freely, not only the few fixed ratios. Only for tablets.</string>
     <string name="system_ui_disable_bottombar">Hide bottom gesture of the small window</string>
     <string name="system_ui_others_pct_title">Data display</string>
     <string name="system_cc_showpct_style">Data percentage display style</string>
@@ -1060,6 +1082,8 @@
     <string name="system_settings_permission_show_app_up">Direct display over other apps permission</string>
     <string name="system_settings_permission_show_app_up_desc">Restore the old behavior, enter directly to the corresponding app permission of display over other apps.</string>
     <string name="system_settings_permission_accessibility">Direct accessibility service permissions</string>
+    <string name="system_settings_permission_accessibility_whitelist">Auto-grant accessibility whitelist</string>
+    <string name="system_settings_permission_accessibility_whitelist_desc">Automatically enable accessibility service and close Settings for selected apps</string>
     <string name="system_settings_develop_title">Developer options</string>
     <string name="system_settings_apps_freezer">Force showing freeze cached apps</string>
     <string name="system_settings_apps_freezer_more">Once enabled, this feature can be found in Developer options, but its functionality isn\'t guaranteed.</string>
@@ -1087,6 +1111,8 @@
     <string name="theme_manager_ringtone_picker_off">Disabled</string>
     <string name="theme_manager_ringtone_picker_file_browser">File manager</string>
     <string name="theme_manager_ringtone_picker_documents_ui">System file picker</string>
+    <string name="theme_manager_force_video_wallpaper_loop">Force loop video wallpaper</string>
+    <string name="theme_manager_force_video_wallpaper_loop_desc">Force video wallpapers to loop regardless of file name flags</string>
     <!--remotecontroller-->
     <string name="remotecontroller">Mi Remote</string>
     <string name="remotecontroller_disable_ad">Disable ads</string>
@@ -1342,6 +1368,7 @@
     <string name="home_title_title_new_install_more">Don\'t display the indicator next to the app name when installing a new app</string>
     <string name="home_title_font_size">Font size (Desktop)</string>
     <string name="home_drawer_title_font_size">Font size (Drawer)</string>
+    <string name="home_title_title_color_enable">Use custom title color</string>
     <string name="home_title_title_color">Title color</string>
     <string name="home_title_animation_speed">Animation speed</string>
     <string name="home_title_big_icon_corner">Medium icon round corner follow</string>
@@ -1393,7 +1420,7 @@
     <string name="home_widget_show_miui_widget_desc">Display HyperOS widget on the AOSP widgets page</string>
     <string name="home_widget_corner_radius">Widget rounded corners</string>
     <string name="home_widget_allow_moved_to_minus_one_screen">Allow moving Android widgets to Personal assistant</string>
-    <string name="home_widget_resizable">Remove any widget size limitations</string>
+    <string name="home_widget_resizable">Remove Android widget size limitations</string>
     <string name="home_widget_widget_blur_opt">Optimize widget blur</string>
     <string name="home_dock">Dock</string>
     <string name="home_animation">Animation &amp; effects</string>
@@ -1488,9 +1515,12 @@
     <string name="miui_package_installer_modify">Clean page</string>
     <string name="miui_package_installer_disable_ad">Disable ads</string>
     <string name="miui_package_installer_install_risk">Disable risk detection</string>
+    <string name="miui_package_installer_disable_registration_check">Disable ICP registration warning</string>
     <string name="miui_package_installer_disable_cloud_check">Block cloud config fetch</string>
     <string name="miui_package_installer_disable_cloud_check_desc">Intercepts cloud configuration requests during app installation and spoofs an empty response. This improves loading speed and bypasses offline installation restrictions</string>
     <string name="miui_package_installer_safe_model_tip">Disable the security guard prompt</string>
+    <string name="miui_package_installer_hide_safe_review_tip">Hide the Xiaomi security review reminder</string>
+    <string name="miui_package_installer_hide_safe_review_tip_desc">Hide the reminder that the app has not been reviewed by Xiaomi</string>
     <string name="miui_package_installer_count_checking">Disable frequently installed app check</string>
     <string name="miui_package_installer_update_system_app">Remove system app installation restrictions</string>
     <string name="miui_package_installer_update_system_app_desc">Allow any non-system channel to install system apps</string>
@@ -1506,6 +1536,8 @@
     <!--HTML Viewer-->
     <string name="html_viewer">HTML Viewer</string>
     <string name="html_viewer_disable_cloud_control">Disable Cloud control</string>
+    <!--Global Search-->
+    <string name="quicksearchbox">Global Search</string>
     <!--App vault-->
     <string name="personal_assistant">Personal assistant</string>
     <string name="personal_assistant_unlock_widget_count_limit">Unlock widgets count limit</string>
@@ -1521,6 +1553,8 @@
     <string name="powerkeeper_disable_get_display_ctrl_code">Disable fetching display control code</string>
     <string name="powerkeeper_gms_doze_fix">Allow GMS to connect to network at any time</string>
     <string name="powerkeeper_gms_doze_fix_desc">You need to enable the System Framework and Battery and performance scopes</string>
+    <string name="powerkeeper_unlock_cloud_control">Unlock PowerKeeper cloud control page</string>
+    <string name="powerkeeper_unlock_cloud_control_desc">Allow opening the hidden cloud control update page via *#*#76937#*#* on stable ROMs</string>
     <!--Screen Recorder-->
     <string name="screenrecorder">Screen Recorder</string>
     <string name="screen_recorder_force_support_playback_capture">Force enable AOSP screen recording support</string>
@@ -1535,6 +1569,8 @@
     <string name="screenshot_unlock_minimum_crop_limit">Remove the minimum crop image limit</string>
     <string name="screenshot_unlock_copy_to_clipboard">Unlock auto-copy screenshot to clipboard</string>
     <string name="screenshot_unlock_privacy_marking_title">Unlock privacy marking</string>
+    <string name="screenshot_save_mode_keep_both">Keep original screenshot</string>
+    <string name="screenshot_save_mode_keep_both_desc">Keep the original screenshot when saving edited screenshots</string>
     <string name="screenshot_save_to_pictures_desc">Set screenshot save location to /Pictures/Screenshots</string>
     <string name="screenshot_device_customize_title">Custom screenshot model shell</string>
     <string name="screenshot_device_customize_desc">Please enter the device code, and the colored device should be filled with a suffix, for example:\n• Xiaomi 13, fill in the content is fuxi\n• Xiaomi 14 pink version, fill in the content is houji_PK</string>
@@ -1646,7 +1682,7 @@
     <string name="security_center_unlock_enhance_contours">Unlock Enhanced contours</string>
     <string name="security_center_unlock_s_resolution">Unlock Super resolution</string>
     <string name="security_center_remove_vb_temp_limit">Remove image enhancement temperature limit</string>
-    <string name="security_center_remove_vb_temp_limit_summary">When the temperature is too high, features such as “Ultra HD Playback” and “Video Quality Enhancement” will no longer be automatically disabled. Continuing to use these features when the temperature is too high may cause the device to overheat severely. This software assumes no liability, meow.</string>
+    <string name="security_center_remove_vb_temp_limit_summary">When the temperature is too high, features such as “Ultra HD Playback” and “Video Quality Enhancement” will no longer be automatically disabled. Continuing to use these features when the temperature is too high may cause the device to overheat severely.</string>
     <string name="security_center_hide_sidebar">Hide sidebar</string>
     <string name="security_center_leave_open">Leave the slide unfolded</string>
     <string name="security_center_sidebar_show_suggest">Disable show suggest apps</string>
@@ -1655,6 +1691,14 @@
     <string name="security_center_sidebar_videobox_title">Video toolbox</string>
     <string name="security_center_sidebar_gamebox_title">Gamebox</string>
     <string name="security_center_sidebar_function_title">Sidebar function</string>
+    <string name="security_center_sidebar_bgm_title">BGM recognition</string>
+    <string name="security_center_sidebar_bgm_enable">Custom BGM recognition app</string>
+    <string name="security_center_sidebar_bgm_target_activity">Custom recognition Activity</string>
+    <string name="security_center_sidebar_bgm_target_activity_summary">Enter a component, e.g. com.example.app/.RecognitionActivity. Default: NetEase Cloud Music recognition Activity.</string>
+    <string name="security_center_sidebar_bgm_hook_route_title">Interception route</string>
+    <string name="security_center_sidebar_bgm_hook_route_summary">Switch hook point. Intercepts the Intent Security Center is about to send, then rebuilds it.</string>
+    <string name="security_center_sidebar_bgm_route_security_center_instrumentation">Instrumentation: intercept in-app Activity launch requests</string>
+    <string name="security_center_sidebar_bgm_route_security_center_binder">ActivityTaskManager Binder: IPC for sending launch requests to system services</string>
     <string name="security_center_game_speed">Launch the game quickly</string>
     <string name="security_center_game_speed_desc">When launching the game, it passes the opening screen animation at 3x speed, which is only supported by some games.</string>
     <string name="security_center_bypass_simlock_miaccount_auth">Bypass Xiaomi Account SIM security</string>
@@ -1666,6 +1710,8 @@
     <string name="security_center_battery_unlock_low_temp_ext_endurance">Unlock Cold endurance mode</string>
     <string name="secutity_center_battery_show_more_info">Show more battery info</string>
     <string name="secutity_center_battery_show_more_info_desc">Experimental feature. The additional battery information displayed may vary depending on the device.</string>
+    <string name="security_center_battery_saver_enable_haptic_feedback">Enable haptic feedback in battery saver</string>
+    <string name="security_center_battery_saver_lock_fps">Battery saver lock FPS</string>
     <string name="security_center_unlock_car_sickness">Unlock Motion sickness relief</string>
     <string name="security_center_unlock_car_sickness_desc">Needs \"Barrage\" support</string>
     <string name="security_center_disable_offline_info_manager">Disable network assistant offline info</string>
@@ -1739,6 +1785,14 @@
     <string name="mtb">MTB</string>
     <string name="mtb_auth">Bypass MTB authentication</string>
     <string name="mtb_auth_desc">This is a high-risk feature; any issues resulting from it will be the user\'s responsibility. Please ensure you back up your baseband. Enter *#*#MODEMTEST#*#* on the phone dialer to open MTB Settings.</string>
+    <!--MI Passwords-->
+    <string name="miui_passwords">Passwords</string>
+    <string name="totp_sync">Sync TOTP Tokens</string>
+    <string name="totp_sync_desc">Complete sync TOTP Tokens functions</string>
+    <!--MI FIDO-->
+    <string name="fido_asm">MI FIDO</string>
+    <string name="unlock_passkeys">Unlock Passkeys</string>
+    <string name="unlock_passkeys_desc">Allow third-party applications to create and authenticate passkeys</string>
     <!--Sogou input method-->
     <string name="sogou_xiaomi">Sogou input method</string>
     <string name="sogou_xiaomi_clipboard">Remove the limit on the number of clipboards</string>
@@ -1761,6 +1815,8 @@
     <!--XIAO AI-->
     <string name="voiceassist">Xiaomi Hyper XiaoAi</string>
     <string name="voiceassist_remove_screen_trans_watermark">Remove screen translate AI generated watermark</string>
+    <string name="voiceassist_unlock_screen_trans_blacklist">Unlock screen translation blacklist</string>
+    <string name="voiceassist_unlock_screen_trans_blacklist_desc">Remove app restrictions (such as WeChat) for Super XiaoAi screen translation</string>
     <!--Photos n Videos-->
     <string name="photopicker">Photos &amp; Videos</string>
     <string name="photopicker_disable_reroute">Use native file and photo picker</string>
@@ -1935,4 +1991,271 @@
     <string name="system_ui_status_bar_boot_fuse_reset_summary">Explicitly clear a tripped boot fuse. Restart the target process after resetting.</string>
     <string name="system_settings_custom_fod_animation_path">Fingerprint animation folder</string>
     <string name="system_settings_custom_fod_animation_path_desc">Root folder for custom fingerprint animations. One subfolder per animation, containing consecutive frames named fod_00.webp.</string>
+    <string name="home_layout_medium_folder_horizontal_scale_title">Horizontal 3×1 medium folder scale</string>
+    <string name="home_layout_medium_folder_horizontal_scale_desc">A medium folder is a 3x1 folder</string>
+    <string name="home_layout_medium_folder_vertical_scale_title">Vertical 3×1 medium folder scale</string>
+    <string name="home_layout_medium_folder_vertical_scale_desc">The Chinese name pays tribute to medium foldable phones</string>
+    <string name="carlink">CarWith</string>
+    <string name="carlink_experience_apps_category">Experience apps</string>
+    <string name="carlink_experience_apps_enable">Unlock custom experience apps</string>
+    <string name="carlink_experience_apps_enable_desc">Assign installed apps to a real CarWith appMode. Mode 6 is recommended; some apps may not support embedding and may show a black screen.</string>
+    <string name="carlink_experience_apps_mode_6">Experience apps · appMode 6 (recommended)</string>
+    <string name="carlink_experience_apps_mode_4">Experience apps · appMode 4</string>
+    <string name="carlink_experience_apps_mode_7">Window cast apps · appMode 7</string>
+    <string name="carlink_experience_apps_empty">No apps selected</string>
+    <string name="carlink_experience_apps_count">%1$d apps selected</string>
+    <string name="carlink_map_category">Maps</string>
+    <string name="carlink_prefer_phone_map">Force phone map versions</string>
+    <string name="carlink_prefer_phone_map_desc">Hide installed car map apps from CarWith. Phone versions of Amap, Baidu Maps, and Tencent Maps will be preferred. Restart CarWith after changing this setting.</string>
+
+    <string name="home_hook_diagnostics">Smart diagnostics</string>
+    <string name="home_hook_diagnostics_summary">Check the status and evidence for launcher features</string>
+
+    <string name="home_dock_bg_opacity">Opacity</string>
+    <string name="home_dock_os4_window_hint">HyperOS 4 requires the System Framework scope and a reboot after updating. Soft-light glass uses the native system material, with system blur as fallback if initialization fails.</string>
+    <string name="home_dock_os4_style_glass">Soft-light glass</string>
+
+    <string-array name="home_haptic_firmware_names">
+        <item>Candy</item>
+        <item>Carousel</item>
+        <item>Celesta</item>
+        <item>Childhood</item>
+        <item>Country</item>
+        <item>Cowboy</item>
+        <item>Fairyland</item>
+        <item>Fantasy</item>
+        <item>Field Trip</item>
+        <item>Glee</item>
+        <item>Ice Latte</item>
+        <item>Kung Fu</item>
+        <item>Lollipop</item>
+        <item>Mi Mix2</item>
+        <item>Mi</item>
+        <item>Mi House</item>
+        <item>Mi Jazz</item>
+        <item>Mi Remix</item>
+        <item>Mountain Spring</item>
+        <item>Orange</item>
+        <item>Wind Chime</item>
+        <item>Space Age</item>
+        <item>Toy Robot</item>
+        <item>Vigor</item>
+        <item>Bottle</item>
+        <item>Bubble</item>
+        <item>Bullfrog</item>
+        <item>Burst</item>
+        <item>Chirp</item>
+        <item>Clank</item>
+        <item>Crystal</item>
+        <item>Fade In</item>
+        <item>Fade Out</item>
+        <item>Flute</item>
+        <item>Fresh</item>
+        <item>Frog</item>
+        <item>Guitar</item>
+        <item>Harp</item>
+        <item>Incoming Message</item>
+        <item>Message Sent</item>
+        <item>Moment</item>
+        <item>Notification Xylophone</item>
+        <item>Potion</item>
+        <item>Radar</item>
+        <item>Spring</item>
+        <item>Swoosh</item>
+        <item>Gesture Up Slide</item>
+        <item>Fingerprint animation Planet</item>
+        <item>Charge Wire</item>
+        <item>Charge Wireless</item>
+        <item>Unlock Failed</item>
+        <item>Fingerprint animation1</item>
+        <item>Fingerprint animation2</item>
+        <item>Fingerprint animation3</item>
+        <item>Fingerprint animation4</item>
+        <item>Fingerprint animation Aurora</item>
+        <item>Face IDWrong2</item>
+        <item>uninstall Animation</item>
+        <item>uninstall Dialog</item>
+        <item>screenshot</item>
+        <item>lockscreen Camera Entry</item>
+        <item>launcher Edit</item>
+        <item>launcher Icon Selection</item>
+        <item>task Clean All</item>
+        <item>new Icon Folder</item>
+        <item>notification Remove</item>
+        <item>notification Cleanall</item>
+        <item>nfc Card</item>
+        <item>nfc Card Slow</item>
+        <item>POCO</item>
+        <item>offline Countdown</item>
+        <item>scene Bomb Injury</item>
+        <item>scene Bomb</item>
+        <item>door Open</item>
+        <item>scene Step</item>
+        <item>crawl</item>
+        <item>scope On</item>
+        <item>scope Off</item>
+        <item>magazine Quick</item>
+        <item>grenade</item>
+        <item>scene Getshot</item>
+        <item>grenade Explosion</item>
+        <item>punch</item>
+        <item>pan</item>
+        <item>bandage</item>
+        <item>scene Jump</item>
+        <item>vehicle Plane</item>
+        <item>scene Openparachute</item>
+        <item>scene Closeparachute</item>
+        <item>vehicle Collision</item>
+        <item>vehicle Buggy</item>
+        <item>vehicle Dacia</item>
+        <item>vehicle Moto</item>
+        <item>firearms Akm</item>
+        <item>firearms M16a4</item>
+        <item>firearms Awm</item>
+        <item>firearms Mini14</item>
+        <item>firearms Vss</item>
+        <item>firearms Qbz</item>
+        <item>firearms Ump9</item>
+        <item>firearms Dp28</item>
+        <item>firearms S1897</item>
+        <item>firearms P18c</item>
+        <item>Kill One</item>
+        <item>Headshot</item>
+        <item>Multi Kill</item>
+        <item>Kill One Strong</item>
+        <item>Headshot Strong</item>
+        <item>Multi Kill Strong</item>
+        <item>Weapon Grenade Explode</item>
+        <item>Weapon Grenade Kill One</item>
+        <item>Impact Flesh Normal</item>
+        <item>Weapon C4Installed</item>
+        <item>Hero Appear</item>
+        <item>UIReward Open Box</item>
+        <item>UIReward Task</item>
+        <item>Weapon BLTShoot</item>
+        <item>Atlantis</item>
+        <item>Digital Universe</item>
+        <item>Reveries</item>
+        <item>Fingerprint animation Triang</item>
+        <item>Fingerprint animation Flare</item>
+        <item>Fingerprint animation Ripple</item>
+        <item>Fingerprint animation Spiral</item>
+        <item>gamebox Launch</item>
+        <item>Gesture Back Pull</item>
+        <item>Gesture Back Release</item>
+        <item>alert</item>
+        <item>feedback Negative Light</item>
+        <item>feedback Neutral</item>
+        <item>feedback Positive</item>
+        <item>fingerprint Record</item>
+        <item>lockdown</item>
+        <item>sliding Damping</item>
+        <item>todo Alldone</item>
+        <item>uninstall Animation Icon</item>
+        <item>signal Button Highlight</item>
+        <item>signal Button Negative</item>
+        <item>signal Button</item>
+        <item>signal Clock High</item>
+        <item>signal Clock</item>
+        <item>signal Clock Unit</item>
+        <item>signal Inputbox</item>
+        <item>signal Key High</item>
+        <item>signal Key Unit</item>
+        <item>signal List Highlight</item>
+        <item>signal List</item>
+        <item>signal Picker</item>
+        <item>signal Popup</item>
+        <item>signal Seekbar</item>
+        <item>signal Switch</item>
+        <item>signal Tab</item>
+        <item>signal Text</item>
+        <item>signal Transition Light</item>
+        <item>signal Transition</item>
+        <item>haptics Video</item>
+        <item>Boundary Bounce</item>
+        <item>Boundary Bottom</item>
+        <item>Boundary Top</item>
+        <item>Slide Tag</item>
+        <item>Super Positive</item>
+        <item>Positive</item>
+        <item>Negative</item>
+        <item>Mute</item>
+        <item>Screen Lock</item>
+        <item>Fingerprint Unlock</item>
+        <item>Charge</item>
+        <item>Notification Cleanup</item>
+        <item>Process Cleanup</item>
+        <item>APPUninstallation</item>
+        <item>Game Box Startup</item>
+        <item>Editting Mode</item>
+        <item>Camera Shutter</item>
+        <item>micon</item>
+        <item>cardslide</item>
+        <item>answer1</item>
+        <item>answer2</item>
+        <item>like</item>
+        <item>dislike</item>
+        <item>longpress</item>
+        <item>Acoustic Guitar</item>
+    </string-array>
+
+    <string name="home_os4_framework_label">Requires system framework</string>
+
+    <string name="home_recent_modify_animation_summary">When swiping a recent task card upward to close it, keep its size and opacity and slide it straight off the screen, turn off to restore the system animation</string>
+
+    <string name="home_recent_hide_card_os4_desc">Hide selected apps from Recents\nRequires the System UI scope\nA split-screen group containing a selected app is hidden as one card</string>
+
+    <string name="home_recent_haptic_custom">Custom vibration effect ID</string>
+    <string name="home_recent_haptic_effect_id">Vibration effect ID</string>
+    <string name="home_recent_haptic_effects">Vibration effects</string>
+    <string name="home_recent_haptic_picker_title">Choose vibration effect</string>
+    <string name="home_recent_haptic_preset">Preset</string>
+    <string name="home_recent_haptic_selected_preset">%1$s (preset)</string>
+    <string name="home_recent_haptic_enter_id">Enter ID</string>
+    <string name="home_recent_haptic_preview">Preview</string>
+    <string name="home_recent_haptic_effects_summary">Search by name or ID, preview and choose an effect</string>
+    <string name="home_recent_haptic_search">Search name or ID</string>
+    <string name="home_recent_haptic_use">Use this effect</string>
+    <string name="home_recent_haptic_selected_effect">%1$s (ID %2$d)</string>
+    <string name="home_recent_haptic_empty">No matching vibration effects</string>
+    <string name="home_recent_haptic_loading">Loading vibration effects…</string>
+    <string name="home_recent_haptic_effect_unnamed">Unnamed device feedback</string>
+    <string name="home_recent_haptic_effect_click">Click</string>
+    <string name="home_recent_haptic_effect_double_click">Double click</string>
+    <string name="home_recent_haptic_effect_tick">Tick</string>
+    <string name="home_recent_haptic_effect_thud">Thud</string>
+    <string name="home_recent_haptic_effect_pop">Pop</string>
+    <string name="home_recent_haptic_effect_heavy_click">Heavy click</string>
+    <string name="home_recent_haptic_effect_texture_tick">Texture tick</string>
+    <string name="home_recent_haptic_effect_ringtone">Ringtone pattern %1$d</string>
+    <string name="home_recent_haptic_id_invalid">Enter a non-negative decimal or hexadecimal ID</string>
+    <string name="home_recent_haptic_inventory_missing">The device did not expose a complete inventory. Only known system effects are listed.</string>
+    <string name="home_recent_haptic_supported">Supported</string>
+    <string name="home_recent_haptic_unsupported">Unsupported</string>
+    <string name="home_recent_haptic_unknown">Support unknown</string>
+    <string name="home_recent_haptic_category">Card vibration</string>
+    <string name="home_recent_card_close_haptic">Swipe-up close vibration</string>
+    <string name="home_recent_card_close_haptic_summary">Vibrate once when an upward swipe is accepted to close a card, shares the scrolling vibration type and strength</string>
+    <string name="home_recent_card_haptic">Card scroll vibration</string>
+    <string name="home_recent_card_haptic_summary">Vibrate once for each card crossed while scrolling</string>
+    <string name="home_recent_card_haptic_type">Vibration type</string>
+    <string name="home_recent_card_haptic_preview_unavailable">Vibration preview is unavailable</string>
+    <string name="home_recent_card_haptic_strength">Vibration strength</string>
+    <string name="home_recent_card_haptic_strength_summary">Available strength control depends on the device motor</string>
+    <string-array name="home_recent_card_haptic_types"><item>Tick</item><item>Click</item><item>Thud</item><item>Double click</item></string-array>
+    <string-array name="home_recent_card_haptic_values"><item>0</item><item>1</item><item>2</item><item>3</item></string-array>
+    <string name="home_recent_haptic_group_system">System actions</string>
+    <string name="home_recent_haptic_group_basic">Basic feedback</string>
+    <string name="home_recent_haptic_group_music">Music and rhythm</string>
+    <string name="home_recent_haptic_group_game">Game feedback</string>
+    <string name="home_recent_haptic_group_device">Device feedback</string>
+    <string name="home_recent_haptic_presets_group">Presets</string>
+
+    <string name="home_os4_unadapted_tips">Grayed-out features are not yet adapted and will become available after adaptation.</string>
+    <string name="home_restart_launcher">Restart launcher</string>
+    <string name="home_restart_zygote">Restart Zygote</string>
+    <string name="home_restart_zygote_confirm">Restart the Android runtime now? Apps will close and the phone will return to the lock screen.</string>
+    <string name="home_recent_hide_text">Hide text</string>
+    <string name="home_recent_remove_icon_summary">Hide app icons in recent task card headers; takes effect after restarting the launcher</string>
+    <string name="home_recent_hide_text_summary">Hide app names in recent task card headers; takes effect after restarting the launcher</string>
 </resources>

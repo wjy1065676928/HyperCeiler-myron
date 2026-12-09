@@ -50,3 +50,5 @@ frames60/
 .compose/
 .chk*/
 frames_2x/
+/.reasonix/
+/.vscode/

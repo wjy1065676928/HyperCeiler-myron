@@ -92,6 +92,7 @@ import com.sevtinge.hyperceiler.libhook.rules.home.title.TitleFontSize;
 import com.sevtinge.hyperceiler.libhook.rules.home.widget.AllWidgetAnimation;
 import com.sevtinge.hyperceiler.libhook.rules.home.widget.AllowMoveAllWidgetToMinus;
 import com.sevtinge.hyperceiler.libhook.rules.home.widget.AlwaysShowMiuiWidget;
+import com.sevtinge.hyperceiler.libhook.rules.home.widget.ResizableWidgets;
 
 import java.util.Objects;
 
@@ -103,10 +104,6 @@ public class HomePhone extends BaseLoad {
         boolean gesturesEnabled = PrefsBridge.getBoolean("home_gesture_enable");
         boolean hasCornerGestureAction = PrefsBridge.getInt("home_navigation_assist_left_slide_action", 0) > 0
             || PrefsBridge.getInt("home_navigation_assist_right_slide_action", 0) > 0;
-        boolean hasScreenSwipeAction = PrefsBridge.getInt("home_gesture_up_swipe_action", 0) > 0
-            || PrefsBridge.getInt("home_gesture_down_swipe_action", 0) > 0
-            || PrefsBridge.getInt("home_gesture_up_swipe2_action", 0) > 0
-            || PrefsBridge.getInt("home_gesture_down_swipe2_action", 0) > 0;
         boolean hasGestureLineAction = PrefsBridge.getInt("home_gesture_line_long_press_action", 0) > 0
             || PrefsBridge.getInt("home_gesture_line_double_click_action", 0) > 0;
 
@@ -116,7 +113,8 @@ public class HomePhone extends BaseLoad {
         initHook(new PredictiveBackProgress(), PrefsBridge.getBoolean("home_navigation_predictive_progress"));
         initHook(new CornerSlide(), gesturesEnabled && hasCornerGestureAction);
         initHook(new DoubleTap(), gesturesEnabled && PrefsBridge.getInt("home_gesture_double_tap_action", 0) > 0);
-        initHook(new ScreenSwipe(), gesturesEnabled && hasScreenSwipeAction);
+        // Keep the listener alive so selecting the first swipe action can take effect immediately.
+        initHook(new ScreenSwipe(), gesturesEnabled);
         initHook(new ShakeDevice(), gesturesEnabled && PrefsBridge.getInt("home_gesture_shake_action", 0) > 0);
         initHook(GestureLine.INSTANCE, gesturesEnabled && hasGestureLineAction);
         initHook(new BackGestureAreaHeight(), PrefsBridge.getInt("home_navigation_back_area_height", 60) != 60);
@@ -171,14 +169,14 @@ public class HomePhone extends BaseLoad {
         initHook(RecentText.INSTANCE, !Objects.equals(PrefsBridge.getString("home_recent_text", ""), ""));
         initHook(RecentResource.INSTANCE, PrefsBridge.getInt("task_view_corners", 20) != 20 ||
             PrefsBridge.getInt("task_view_header_height", 40) != 40);
-        initHook(AnimDurationRatio.INSTANCE, true);
+        initHook(AnimDurationRatio.INSTANCE, PrefsBridge.getInt("home_title_animation_speed", 100) != 100 || PrefsBridge.getInt("home_recent_animation_speed", 100) != 100);
         initHook(TaskViewHeight.INSTANCE, PrefsBridge.getInt("home_recent_task_view_height", 52) != 52);
-        initHook(TaskViewHorizontal.INSTANCE, true);
-        initHook(TaskViewVertical.INSTANCE, true);
+        initHook(TaskViewHorizontal.INSTANCE, PrefsBridge.getInt("task_view_horizontal1", 100) != 100 || PrefsBridge.getInt("task_view_horizontal2", 100) != 100);
+        initHook(TaskViewVertical.INSTANCE, PrefsBridge.getInt("home_recent_vertical_task_view_card_size", 100) != 100);
         initHook(TaskViewHeaderTitlePadding.INSTANCE, PrefsBridge.getBoolean("home_recent_fix_card_title_padding"));
         initHook(CardTextSize.INSTANCE, PrefsBridge.getInt("home_recent_text_size", -1) != -1);
         initHook(CardTextColor.INSTANCE, PrefsBridge.getInt("home_recent_text_color", -1) != -1);
-        initHook(FreeformCardBackgroundColor.INSTANCE, true);
+        initHook(FreeformCardBackgroundColor.INSTANCE, PrefsBridge.getInt("home_recent_freeform_background_color", -1) != -1);
         initHook(new GuidedAccessHome(),
             PrefsBridge.getBoolean("system_framework_guided_access")
                 && PrefsBridge.getBoolean("system_framework_guided_access_status"));
@@ -196,7 +194,7 @@ public class HomePhone extends BaseLoad {
         initHook(new IconTitleCustomization(), PrefsBridge.getBoolean("home_title_title_icontitlecustomization_onoff"));
         initHook(new HideNewInstallIndicator(), PrefsBridge.getBoolean("home_title_title_new_install"));
         // initHook(new TitleMarquee(), PrefsBridge.getBoolean("home_title_title_marquee"));
-        initHook(new TitleFontSize());
+        initHook(new TitleFontSize(), PrefsBridge.getInt("home_title_font_size", 12) != 12 || PrefsBridge.getInt("home_drawer_title_font_size", 12) != 12);
         initHook(IconTitleColor.INSTANCE, PrefsBridge.getInt("home_title_title_color", -1) != -1);
 
         // 文件夹
@@ -209,6 +207,7 @@ public class HomePhone extends BaseLoad {
         initHook(new AllWidgetAnimation(), PrefsBridge.getBoolean("home_widget_all_widget_animation"));
         initHook(AlwaysShowMiuiWidget.INSTANCE, PrefsBridge.getBoolean("home_widget_show_miui_widget"));
         initHook(AllowMoveAllWidgetToMinus.INSTANCE, PrefsBridge.getBoolean("home_widget_allow_moved_to_minus_one_screen"));
+        initHook(ResizableWidgets.INSTANCE, PrefsBridge.getBoolean("home_widget_resizable"));
 
         // 其他
         initHook(new FreeformShortcutMenu(), (PrefsBridge.getBoolean("home_other_freeform_shortcut_menu") || (PrefsBridge.getBoolean("home_other_tasks_shortcut_menu"))));

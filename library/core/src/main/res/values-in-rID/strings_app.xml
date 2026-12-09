@@ -955,6 +955,7 @@
     <string name="miui_package_installer_modify">Bersihkan halaman</string>
     <string name="miui_package_installer_disable_ad">Nonaktifkan promosi</string>
     <string name="miui_package_installer_install_risk">Nonaktifkan deteksi risiko</string>
+    <string name="miui_package_installer_disable_registration_check">Nonaktifkan peringatan pendaftaran ICP</string>
     <string name="miui_package_installer_safe_model_tip">Nonaktifkan perintah penjaga keamanan</string>
     <string name="miui_package_installer_count_checking">Nonaktifkan pemeriksaan aplikasi yang sering diinstal</string>
     <string name="miui_package_installer_update_system_app">Hapus batasan instalasi aplikasi sistem</string>
@@ -992,6 +993,8 @@
     <string name="screenshot">Tangkapan layar</string>
     <string name="screenshot_unlock_minimum_crop_limit">Buka kunci batas pemotongan gambar minimum</string>
     <string name="screenshot_unlock_privacy_marking_title">Buka kunci penanda privasi</string>
+    <string name="screenshot_save_mode_keep_both">Pertahankan tangkapan layar asli</string>
+    <string name="screenshot_save_mode_keep_both_desc">Pertahankan tangkapan layar asli saat menyimpan hasil editan</string>
     <string name="screenshot_save_to_pictures_desc">Tangkapan layar kanonik menyimpan lokasi ke /Gambar/Tangkapan Layar</string>
     <string name="screenshot_device_customize_title">Model tangkapan layar khusus dengan shell</string>
     <string name="screenshot_device_customize_desc">Silakan masukkan kode model</string>

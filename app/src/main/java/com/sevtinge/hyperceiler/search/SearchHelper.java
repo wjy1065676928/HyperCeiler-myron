@@ -3,6 +3,8 @@ package com.sevtinge.hyperceiler.search;
 import static com.sevtinge.hyperceiler.libhook.utils.api.DeviceHelper.System.isHyperOSVersion;
 
 import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.content.res.XmlResourceParser;
@@ -13,6 +15,7 @@ import androidx.preference.PreferenceCategory;
 import androidx.preference.PreferenceGroup;
 import androidx.preference.PreferenceScreen;
 
+import com.sevtinge.hyperceiler.BuildConfig;
 import com.sevtinge.hyperceiler.common.log.AndroidLog;
 import com.sevtinge.hyperceiler.dashboard.DashboardFragment;
 import com.sevtinge.hyperceiler.home.HomePageFragment;
@@ -43,29 +46,90 @@ public class SearchHelper {
     public static final int MARK_COLOR_VIBRANT = Color.parseColor("#277af7");
     private static final String ANDROID_NS = "http://schemas.android.com/apk/res/android";
     private static final String APP_NS = "http://schemas.android.com/apk/res-auto";
+    private static final String PREF_INDEX_META = "search_index_meta";
+    private static final String KEY_INDEX_FINGERPRINT = "fingerprint";
 
     private static final Set<Integer> REGISTERED = Collections.synchronizedSet(new HashSet<>());
 
-    private static final Map<String, String> GROUP_PACKAGE_MAP = new LinkedHashMap<>();
-
-    private static final Map<String, Integer> GROUP_ICON_MAP = new LinkedHashMap<>();
+    private static final Object INDEX_LOCK = new Object();
+    private record GroupMaps(Map<String, String> packages, Map<String, Integer> icons) {}
+    private static volatile GroupMaps sGroupMaps = new GroupMaps(Map.of(), Map.of());
 
     public static Map<String, String> getGroupPackageMap() {
-        return Collections.unmodifiableMap(GROUP_PACKAGE_MAP);
+        return sGroupMaps.packages();
     }
 
     public static Map<String, Integer> getGroupIconMap() {
-        return Collections.unmodifiableMap(GROUP_ICON_MAP);
+        return sGroupMaps.icons();
     }
 
     public static void initIndex(Context context, boolean force) {
         AndroidLog.d(TAG, "initIndex: force = " + force);
+        Context appContext = context.getApplicationContext();
         ThreadPoolManager.getInstance().submit(() -> {
-            ModDao dao = AppDatabase.getInstance(context).modDao();
-            if (force || dao.getCount() == 0) {
-                rebuildIndex(context, dao);
+            synchronized (INDEX_LOCK) {
+                ModDao dao = AppDatabase.getInstance(appContext).modDao();
+                String fingerprint = buildIndexFingerprint(appContext);
+                SharedPreferences meta = appContext.getSharedPreferences(PREF_INDEX_META, Context.MODE_PRIVATE);
+                String storedFingerprint = meta.getString(KEY_INDEX_FINGERPRINT, null);
+                boolean fingerprintMatches = fingerprint.equals(storedFingerprint);
+                if (force || !fingerprintMatches || dao.getCount() == 0) {
+                    rebuildIndex(appContext, dao);
+                    meta.edit().putString(KEY_INDEX_FINGERPRINT, fingerprint).apply();
+                } else if (sGroupMaps.packages().isEmpty() || sGroupMaps.icons().isEmpty()) {
+                    populateGroupMapsOnly(appContext);
+                }
             }
         });
+    }
+
+    private static String buildIndexFingerprint(Context context) {
+        String installation = BuildConfig.VERSION_NAME;
+        try {
+            installation += "|" + context.getPackageManager().getPackageInfo(context.getPackageName(), 0).lastUpdateTime;
+        } catch (PackageManager.NameNotFoundException ignored) {
+        }
+        return BuildConfig.VERSION_CODE + "|" + BuildConfig.GIT_HASH + "|"
+            + installation + "|"
+            + LanguageHelper.getCurrentLocale(context).toLanguageTag() + "|"
+            + isHyperOSVersion(4f);
+    }
+
+    private static void populateGroupMapsOnly(Context context) {
+        int headersXmlResId = HomePageFragment.getHomeHeadersResourceId();
+        if (headersXmlResId == 0) {
+            return;
+        }
+        Resources res = getLocaleResources(context);
+        Map<String, String> packages = new LinkedHashMap<>();
+        Map<String, Integer> icons = new LinkedHashMap<>();
+        try (XmlResourceParser xml = res.getXml(headersXmlResId)) {
+            int eventType = xml.getEventType();
+            while (eventType != XmlPullParser.END_DOCUMENT) {
+                if (eventType == XmlPullParser.START_TAG && isPreferenceHeaderTag(xml.getName())) {
+                    String titleAttr = xml.getAttributeValue(ANDROID_NS, "title");
+                    String summaryAttr = xml.getAttributeValue(ANDROID_NS, "summary");
+                    String iconAttr = xml.getAttributeValue(ANDROID_NS, "icon");
+
+                    String groupTitle = resolveStringRef(res, titleAttr);
+                    String packageName = resolveStringRef(res, summaryAttr);
+                    if (packageName == null) packageName = summaryAttr;
+                    int iconResId = resolveResId(iconAttr);
+
+                    if (groupTitle != null && packageName != null) {
+                        packages.put(groupTitle, packageName);
+                    }
+                    if (groupTitle != null && iconResId > 0) {
+                        icons.put(groupTitle, iconResId);
+                    }
+                }
+                eventType = xml.next();
+            }
+        } catch (Throwable t) {
+            AndroidLog.e(TAG, "Failed to populate search group maps", t);
+            return;
+        }
+        sGroupMaps = new GroupMaps(Collections.unmodifiableMap(packages), Collections.unmodifiableMap(icons));
     }
 
     private static void rebuildIndex(Context context, ModDao dao) {
@@ -89,8 +153,8 @@ public class SearchHelper {
     }
 
     private static void scanHeaders(Resources res, int headersXmlResId, List<ModEntity> entities) {
-        GROUP_PACKAGE_MAP.clear();
-        GROUP_ICON_MAP.clear();
+        Map<String, String> packages = new LinkedHashMap<>();
+        Map<String, Integer> icons = new LinkedHashMap<>();
         try (XmlResourceParser xml = res.getXml(headersXmlResId)) {
             int eventType = xml.getEventType();
             while (eventType != XmlPullParser.END_DOCUMENT) {
@@ -108,10 +172,10 @@ public class SearchHelper {
                     int iconResId = resolveResId(iconAttr);
 
                     if (groupTitle != null && packageName != null) {
-                        GROUP_PACKAGE_MAP.put(groupTitle, packageName);
+                        packages.put(groupTitle, packageName);
                     }
                     if (groupTitle != null && iconResId > 0) {
-                        GROUP_ICON_MAP.put(groupTitle, iconResId);
+                        icons.put(groupTitle, iconResId);
                     }
 
                     if (inflatedXml > 0) {
@@ -128,7 +192,9 @@ public class SearchHelper {
             }
         } catch (Throwable t) {
             AndroidLog.e(TAG, "Failed to scan home headers", t);
+            return;
         }
+        sGroupMaps = new GroupMaps(Collections.unmodifiableMap(packages), Collections.unmodifiableMap(icons));
     }
 
     private static void scanEntryXml(Resources res, String fragment, int xmlResId,
@@ -222,9 +288,10 @@ public class SearchHelper {
     }
 
     public static void clearIndex() {
-        REGISTERED.clear();
-        GROUP_PACKAGE_MAP.clear();
-        GROUP_ICON_MAP.clear();
+        synchronized (INDEX_LOCK) {
+            REGISTERED.clear();
+            sGroupMaps = new GroupMaps(Map.of(), Map.of());
+        }
     }
 
     private static Resources getLocaleResources(Context context) {

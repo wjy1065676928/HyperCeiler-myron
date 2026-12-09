@@ -17,17 +17,19 @@ public final class HomeOS4AdaptationGate {
         "prefs_key_home_layout_small_folder_scale",
         "prefs_key_home_layout_big_folder_scale_enable",
         "prefs_key_home_layout_big_folder_scale",
+        "prefs_key_home_layout_medium_folder_horizontal_scale_enable","prefs_key_home_layout_medium_folder_horizontal_scale","prefs_key_home_layout_medium_folder_vertical_scale_enable","prefs_key_home_layout_medium_folder_vertical_scale",
         "prefs_key_home_layout_widget_scale_enable",
         "prefs_key_home_layout_widget_scale",
 
         "prefs_key_home_title_title_icontitlecustomization_onoff",
         "prefs_key_home_title_title_icontitlecustomization",
-        "prefs_key_home_title_title_new_install", "prefs_key_home_title_title_color",
+        "prefs_key_home_title_title_new_install", "prefs_key_home_title_title_color", "prefs_key_home_title_title_color_enable",
         "prefs_key_home_title_font_size", "prefs_key_home_drawer_title_font_size");
     // Keep the OS4 clear-button implementation and the framework-backed home-mode setting.
     private static final Set<String> ADAPTED_RECENT_KEYS = Set.of(
         "prefs_key_home_recent_card_haptic", "prefs_key_home_recent_card_close_haptic", "prefs_key_home_recent_card_haptic_type",
-        "prefs_key_home_recent_card_haptic_strength", "prefs_key_home_recent_modify_animation",
+        "prefs_key_home_recent_card_haptic_strength",
+        "prefs_key_home_recent_card_haptic_custom", "prefs_key_home_recent_card_haptic_effect_id", "home_recent_haptic_effects", "prefs_key_home_recent_modify_animation",
         "prefs_key_home_recent_remove_icon", "prefs_key_home_recent_hide_text",
         "prefs_key_home_recent_hide_card",
         "prefs_key_home_recent_hide_status_bar_in_task_view",
@@ -40,6 +42,7 @@ public final class HomeOS4AdaptationGate {
     private static final Set<String> ADAPTED_OTHER_KEYS = Set.of(
         "prefs_key_home_folder_auto_close", "prefs_key_home_other_home_mode", "prefs_key_home_widget_allow_moved_to_minus_one_screen",
         "prefs_key_home_other_all_hide_app_activity",
+        "prefs_key_home_other_shortcut_remove_restrictions", "prefs_key_home_other_allow_share_apk", "prefs_key_home_other_tasks_shortcut_menu", "prefs_key_home_other_freeform_shortcut_menu",
         "prefs_key_home_other_disable_prestart", "prefs_key_home_other_infinite_scroll", "prefs_key_home_title_hide_report_text");
 
     // Keep the UI in sync with the verified OS4 native workspace/quick-switch paths.
@@ -56,6 +59,7 @@ public final class HomeOS4AdaptationGate {
 
     public static void apply(PreferenceGroup screen, int xml) {
         if (!isHyperOSVersion(4f)) return;
+        HomeOS4FrameworkLabel.apply(screen);
         if (xml == R.xml.home_title_new) {
             disableLeaves(screen, ADAPTED_TITLE_KEYS);
         } else if (xml == R.xml.home_recent) {

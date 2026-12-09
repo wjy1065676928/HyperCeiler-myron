@@ -30,6 +30,7 @@ import android.provider.Settings
 import com.sevtinge.hyperceiler.common.log.XposedLog
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge
 import com.sevtinge.hyperceiler.libhook.base.BaseHook
+import com.sevtinge.hyperceiler.libhook.rules.home.gesture.HomeShakeOS4
 import io.github.lingqiqi5211.ezhooktool.core.findMethod
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam
 import io.github.lingqiqi5211.ezhooktool.xposed.dsl.createBeforeHook
@@ -39,10 +40,13 @@ import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook
 object HomeSettingsOS4 : BaseHook() {
     private const val LAUNCHER_ACTIVITY = "com.miui.home.launcher.Launcher"
     private const val RECENTS_MEMORY_INFO = "miui_recents_show_mem_info"
+    private const val STATE_TITLE_RESOLVER = "HomeSettingsOS4.titleResolver"
 
     override fun init() {
         hookHomeMode()
         hookMemoryInfoSetting()
+        BaseHook.getHotReloadRuntimeState(STATE_TITLE_RESOLVER, ContentResolver::class.java)
+            ?.let(::registerTitleObserver)
         hookTitleSettings()
     }
 
@@ -52,6 +56,7 @@ object HomeSettingsOS4 : BaseHook() {
     private val titleColorUri = Uri.parse(
         "content://com.sevtinge.hyperceiler.provider.sharedprefs/integer/prefs_key_home_title_title_color/-1"
     )
+    private val titleColorOverrideUri = "content://com.sevtinge.hyperceiler.provider.sharedprefs/boolean/prefs_key_home_title_title_color_enable/"
     private val drawerTitleSizeUri = Uri.parse(
         "content://com.sevtinge.hyperceiler.provider.sharedprefs/integer/prefs_key_home_drawer_title_font_size/12"
     )
@@ -67,30 +72,43 @@ object HomeSettingsOS4 : BaseHook() {
         }.createBeforeHook { param ->
             val activity = param.thisObject as Activity
             if (activity.componentName.className != LAUNCHER_ACTIVITY) return@createBeforeHook
+            HomeShakeOS4.install(activity)
             val resolver = activity.applicationContext.contentResolver
             publishTitleSettings(resolver)
-            if (titleObserver != null) return@createBeforeHook
-            val handler = Handler(Looper.getMainLooper())
-            val update = Runnable { publishTitleSettings(resolver) }
-            val observer = object : ContentObserver(handler) {
-                override fun onChange(selfChange: Boolean, uri: Uri?) {
-                    val segment = uri?.lastPathSegment
-                    if (segment != null && segment != "prefs_key_home_title_font_size"
-                        && segment != "home_title_font_size"
-                        && segment != "prefs_key_home_drawer_title_font_size"
-                        && segment != "home_drawer_title_font_size"
-                        && segment != "prefs_key_home_title_title_color"
-                        && segment != "home_title_title_color") return
-                    handler.removeCallbacks(update)
-                    handler.postDelayed(update, 150)
-                }
+            registerTitleObserver(resolver)
+        }
+    }
+
+    private fun registerTitleObserver(resolver: ContentResolver) {
+        if (titleObserver != null) return
+        val handler = Handler(Looper.getMainLooper())
+        val update = Runnable { publishTitleSettings(resolver) }
+        val observer = object : ContentObserver(handler) {
+            override fun onChange(selfChange: Boolean, uri: Uri?) {
+                val segment = uri?.lastPathSegment
+                if (segment != null && segment != "prefs_key_home_title_font_size"
+                    && segment != "home_title_font_size"
+                    && segment != "prefs_key_home_drawer_title_font_size"
+                    && segment != "home_drawer_title_font_size"
+                    && segment != "prefs_key_home_title_title_color"
+                    && segment != "home_title_title_color"
+                    && segment != "prefs_key_home_title_title_color_enable"
+                    && segment != "home_title_title_color_enable") return
+                handler.removeCallbacks(update)
+                handler.postDelayed(update, 150)
             }
-            runCatching {
-                resolver.registerContentObserver(titleChangesUri, true, observer)
-                titleObserver = observer
-            }.onFailure {
-                XposedLog.e(TAG, lpparam.packageName, "OS4 title observer unavailable", it)
+        }
+        runCatching {
+            resolver.registerContentObserver(titleChangesUri, true, observer)
+            titleObserver = observer
+            BaseHook.putHotReloadRuntimeState(STATE_TITLE_RESOLVER, resolver)
+            BaseHook.registerContentObserverHotReloadCleanup(resolver, observer)
+            BaseHook.registerHotReloadCleanup {
+                handler.removeCallbacks(update)
+                titleObserver = null
             }
+        }.onFailure {
+            XposedLog.e(TAG, lpparam.packageName, "OS4 title observer unavailable", it)
         }
     }
 
@@ -107,7 +125,14 @@ object HomeSettingsOS4 : BaseHook() {
         val color = readTitleInt(resolver, titleColorUri, "home_title_title_color", -1)
         NativeHomeHooksOS4.setDesktopTitleSize(sp)
         NativeHomeHooksOS4.setDrawerTitleSize(drawerSp)
-        NativeHomeHooksOS4.setTitleColor(color)
+        val legacyOverride = color != -1
+        val overrideColor = runCatching {
+            resolver.query(Uri.parse(titleColorOverrideUri + if (legacyOverride) "1" else "0"), null, null, null, null)
+                ?.use { if (it.moveToFirst()) it.getInt(0) == 1 else null }
+        }.getOrNull() ?: runCatching {
+            PrefsBridge.getBoolean("home_title_title_color_enable", legacyOverride)
+        }.getOrDefault(legacyOverride)
+        NativeHomeHooksOS4.setTitleColor(if (overrideColor) color else -1, overrideColor && color == -1)
     }
 
     private fun hookHomeMode() {

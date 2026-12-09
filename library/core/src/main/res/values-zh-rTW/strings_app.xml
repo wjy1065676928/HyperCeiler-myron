@@ -694,14 +694,18 @@
     <string name="system_ui_status_bar_battery_charging">隱藏充電指示器</string>
     <string name="system_ui_status_bar_battery_icon">隱藏電池圖示</string>
     <string name="system_ui_status_bar_battery_style_title">電池自訂</string>
-    <string name="system_ui_statusbar_battery_detail">電池資訊</string>
-    <string name="system_ui_statusbar_battery_detail_title">顯示電池資訊</string>
-    <string name="system_ui_statusbar_battery_detail_enable">顯示電池資訊</string>
+    <string name="system_ui_statusbar_battery_detail">硬體指示器</string>
+    <string name="system_ui_statusbar_battery_detail_title">硬體指示器</string>
+    <string name="system_ui_statusbar_battery_detail_enable">啟用硬體指示器</string>
     <string name="system_ui_statusbar_battery_detail_content_title">顯示內容</string>
     <string name="system_ui_statusbar_battery_detail_hide_unit_title">隱藏單位</string>
+    <string name="system_ui_statusbar_battery_detail_temp_source_title">溫度來源</string>
+    <string name="system_ui_statusbar_battery_detail_custom_temp_path_title">自訂溫度節點路徑</string>
+    <string name="system_ui_statusbar_battery_detail_custom_temp_path_summary">讀取溫度的 sysfs 節點完整路徑</string>
     <string name="system_ui_statusbar_battery_detail_at_right_title">右側顯示</string>
     <string name="system_ui_statusbar_battery_detail_temp_decimal_title">溫度總顯示成小數</string>
     <string name="system_ui_statusbar_battery_detail_positive_title">電流總顯示正值</string>
+    <string name="system_ui_statusbar_battery_detail_watt_positive_title">功率總顯示正值</string>
     <string name="system_ui_statusbar_battery_detail_fix_current_ratio_title">修復某些裝置的電流值比例</string>
     <string name="system_ui_statusbar_battery_detail_single_row_title">單排顯示</string>
     <string name="system_ui_statusbar_battery_detail_reverse_order_title">反序</string>
@@ -723,6 +727,11 @@
     <string name="array_hide_unit_all">全部隱藏</string>
     <string name="array_hide_unit_temp">僅隱藏溫度單位</string>
     <string name="array_hide_unit_power_current">僅隱藏電流與功率單位</string>
+    <string name="array_temp_source_battery">電池溫度</string>
+    <string name="array_temp_source_cpu">CPU 溫度（最高核心）</string>
+    <string name="array_temp_source_gpu">GPU 溫度</string>
+    <string name="array_temp_source_shell">機身表面溫控外殼溫度</string>
+    <string name="array_temp_source_custom">自訂節點</string>
     <string name="system_ui_status_bar_wifi_at_left">Wi-Fi</string>
     <string name="system_ui_status_bar_mobile_network_at_left">行動網路</string>
     <string name="system_ui_status_bar_swap_wifi_and_mobile_network">交換 Wi-Fi 與行動網路</string>
@@ -753,6 +762,8 @@
     <string name="system_ui_statusbar_clock_editor_p">狀態欄日期時鐘格式</string>
     <string name="system_ui_disable_clock_synch">狀態欄時鐘設定不同步</string>
     <string name="system_ui_disable_clock_synch_desc">大通知欄時鐘不再與狀態欄時鐘格式同步</string>
+    <string name="system_ui_statusbar_clock_transition_anim">優化不同時鐘內容切換動畫</string>
+    <string name="system_ui_statusbar_clock_transition_anim_desc">實驗性功能，可能帶來大幅效能消耗或其他問題</string>
     <string name="system_ui_statusbar_clock_show">顯示</string>
     <string name="system_ui_statusbar_clock_layout_s">狀態欄時鐘</string>
     <string name="system_ui_statusbar_clock_layout_b">通知欄大時鐘</string>
@@ -761,6 +772,8 @@
     <string name="system_ui_statusbar_clock_editor_b">通知欄大時鐘格式</string>
     <string name="system_ui_statusbar_clock_editor_n">通知欄迷你時鐘格式</string>
     <string name="system_ui_statusbar_clock_style_f">狀態欄時鐘排列</string>
+    <string name="system_ui_statusbar_clock_avoid_island">自動避讓超級島</string>
+    <string name="system_ui_statusbar_clock_avoid_island_desc">逐步回退內容，設定固定寬度後不生效</string>
     <string name="system_ui_status_bar_strong_toast_layout">佈局</string>
     <string name="system_ui_status_bar_strong_toast_text">訊息</string>
     <string name="system_ui_status_bar_strong_toast_test">除錯</string>
@@ -854,6 +867,8 @@
     <string name="system_ui_control_center_opt_notification_element_background_color">最佳化焦點通知背景混色效果</string>
     <string name="system_ui_control_center_opt_notification_element_background_color_desc">恢復為正常通知背景混色效果</string>
     <string name="system_ui_control_center_qs_brightness_top_value_show_title">顯示亮度值</string>
+    <string name="system_ui_control_center_brightness_icon_toggle_auto">亮度圖示切換自動亮度</string>
+    <string name="system_ui_control_center_brightness_icon_toggle_auto_desc">點按控制中心亮度滑桿圖示以切換自動亮度</string>
     <string name="system_ui_control_center_qs_volume_top_value_show_title">顯示音量值</string>
     <string name="system_ui_control_center_zen_fix">勿擾模式修復</string>
     <string name="system_ui_control_center_zen_fix_desc">修復某些裝置在勿擾模式下仍會響鈴的問題</string>
@@ -933,6 +948,8 @@
     <string name="system_settings_permission_show_app_up">上層權限免翻應用程式列表</string>
     <string name="system_settings_permission_show_app_up_desc">還原舊版行為，直接跳轉對應應用程式「顯示在其他應用程式上層」的權限開關</string>
     <string name="system_settings_permission_accessibility">無障礙服務權限直達</string>
+    <string name="system_settings_permission_accessibility_whitelist">無障礙權限自動授予白名單</string>
+    <string name="system_settings_permission_accessibility_whitelist_desc">名單內的應用程式請求無障礙權限時自動開啟並關閉設定頁面</string>
     <string name="system_settings_develop_title">開發者選項</string>
     <string name="system_settings_apps_freezer">強制顯示暫停執行快取的應用程式</string>
     <string name="system_settings_apps_freezer_more">開啟後可在「開發者選項」中找到此功能，為強制顯示，不保證可用</string>
@@ -954,6 +971,8 @@
     <string name="theme_manager_diable_ads_desc">將「猜你喜歡」的廣告替換為空白卡片，其餘位置的廣告將完全移除</string>
     <string name="theme_manager_allow_download_more">無需登入即可允許更多下載</string>
     <string name="theme_manager_allow_download_more_desc">無需登入即可下載超過 10 個項目</string>
+    <string name="theme_manager_force_video_wallpaper_loop">影片桌布強制循環</string>
+    <string name="theme_manager_force_video_wallpaper_loop_desc">強制影片桌布循環播放，不受檔案名稱標記限制 (適用於平板等裝置)</string>
     <!--remotecontroller-->
     <string name="remotecontroller">萬能遙控</string>
     <string name="remotecontroller_disable_ad">停用廣告</string>
@@ -1177,6 +1196,7 @@
     <string name="home_title_title_new_install_more">安裝新應用程式時，不在應用程式標題旁邊展示指示器</string>
     <string name="home_title_font_size">字體大小 (桌面)</string>
     <string name="home_drawer_title_font_size">字體大小 (抽屜)</string>
+    <string name="home_title_title_color_enable">自訂文本顏色</string>
     <string name="home_title_title_color">文本顏色</string>
     <string name="home_title_animation_speed">動畫速度</string>
     <string name="home_title_big_icon_corner">中等圖示圓角跟隨</string>
@@ -1309,9 +1329,12 @@
     <string name="miui_package_installer_modify">淨化頁面</string>
     <string name="miui_package_installer_disable_ad">停用推廣</string>
     <string name="miui_package_installer_install_risk">停用風險檢測</string>
+    <string name="miui_package_installer_disable_registration_check">停用 ICP 備案提示</string>
     <string name="miui_package_installer_disable_cloud_check">阻斷雲端設定下發</string>
     <string name="miui_package_installer_disable_cloud_check_desc">攔截應用程式安裝時的雲端設定請求並偽造空回應,可提升載入速度並繞過斷網環境下的安裝限制與彈跳視窗</string>
     <string name="miui_package_installer_safe_model_tip">停用安全守護提示</string>
+    <string name="miui_package_installer_hide_safe_review_tip">隱藏小米安全審核提醒</string>
+    <string name="miui_package_installer_hide_safe_review_tip_desc">隱藏安裝頁面「該應用程式未經小米安全審核」的提醒</string>
     <string name="miui_package_installer_count_checking">停用頻繁安裝應用程式檢查</string>
     <string name="miui_package_installer_update_system_app">解除系統應用程式安裝限制</string>
     <string name="miui_package_installer_update_system_app_desc">允許任何非系統管道安裝系統應用程式</string>
@@ -1327,6 +1350,8 @@
     <!--HTML Viewer-->
     <string name="html_viewer">HTML 檢視器</string>
     <string name="html_viewer_disable_cloud_control">停用雲端控制</string>
+    <!--全域搜尋-->
+    <string name="quicksearchbox">全域搜尋</string>
     <!--App vault-->
     <string name="personal_assistant">智慧助理</string>
     <string name="personal_assistant_unlock_widget_count_limit">解鎖小工具數量限制</string>
@@ -1341,6 +1366,8 @@
     <string name="powerkeeper_prevent_recovery_of_battery_optimization_whitelist">停用恢復電池效能最佳化白名單</string>
     <string name="powerkeeper_disable_get_display_ctrl_code">禁止獲取顯示控制碼</string>
     <string name="powerkeeper_gms_doze_fix">允許 Google Play 服務隨時連接網路</string>
+    <string name="powerkeeper_unlock_cloud_control">解鎖神隱模式雲控更新入口</string>
+    <string name="powerkeeper_unlock_cloud_control_desc">允許在穩定版系統中透過撥號 *#*#76937#*#* 進入神隱模式雲控更新介面</string>
     <!--Screen Recorder-->
     <string name="screenrecorder">螢幕錄製</string>
     <string name="screen_recorder_force_support_playback_capture">強制啟用原生螢幕錄製支援</string>
@@ -1445,7 +1472,7 @@
     <string name="security_center_unlock_enhance_contours">解鎖影像輪廓增強</string>
     <string name="security_center_unlock_s_resolution">解鎖極清播放</string>
     <string name="security_center_remove_vb_temp_limit">移除畫質提升溫度限制</string>
-    <string name="security_center_remove_vb_temp_limit_summary">溫度過高時不再自動禁用「極清播放」「畫質提升」等功能，溫度過高繼續使用這些功能可能會導致設備嚴重過熱，本軟件不擔責喵</string>
+    <string name="security_center_remove_vb_temp_limit_summary">溫度過高時不再自動禁用「極清播放」「畫質提升」等功能，溫度過高繼續使用這些功能可能會導致設備嚴重過熱。</string>
     <string name="security_center_hide_sidebar">隱藏側邊欄</string>
     <string name="security_center_leave_open">保留側滑展開</string>
     <string name="security_center_sidebar_show_suggest">禁止展示推薦應用程式</string>
@@ -1680,4 +1707,19 @@
     <string name="system_ui_status_bar_follow_summary">實驗性功能：需重新啟動 SystemUI 和系統程序後生效，可能影響系統穩定性。</string>
     <string name="system_ui_status_bar_boot_fuse_reset_title">重置狀態欄開機熔斷</string>
     <string name="system_ui_status_bar_boot_fuse_reset_summary">明確清除已熔斷的開機保護。重置後需重新啟動目標程序。</string>
+    <string name="carlink">CarWith</string>
+    <string name="carlink_experience_apps_category">體驗應用</string>
+    <string name="carlink_experience_apps_enable">解鎖自訂體驗應用</string>
+    <string name="carlink_experience_apps_enable_desc">為已安裝應用寫入真實的 CarWith appMode。建議使用模式 6；部分應用可能不支援嵌入顯示，開啟後可能出現黑屏。</string>
+    <string name="carlink_experience_apps_mode_6">體驗應用 · appMode 6（建議）</string>
+    <string name="carlink_experience_apps_mode_4">體驗應用 · appMode 4</string>
+    <string name="carlink_experience_apps_mode_7">視窗投放應用 · appMode 7</string>
+    <string name="carlink_experience_apps_empty">尚未選擇應用</string>
+    <string name="carlink_experience_apps_count">已選擇 %1$d 個應用</string>
+    <string name="carlink_map_category">地圖</string>
+    <string name="carlink_prefer_phone_map">強制使用手機版地圖</string>
+    <string name="carlink_prefer_phone_map_desc">從 CarWith 地圖候選中隱藏已安裝的車機版地圖，優先使用高德地圖、百度地圖和騰訊地圖的手機版。切換後需重新啟動 CarWith。</string>
+    <string name="home_os4_framework_label">依賴系統框架</string>
+    <string name="voiceassist_unlock_screen_trans_blacklist">解除螢幕翻譯應用程式黑名單</string>
+    <string name="voiceassist_unlock_screen_trans_blacklist_desc">移除超級小愛螢幕翻譯對微信等應用程式的限制</string>
 </resources>

@@ -18,6 +18,8 @@
  */
 package com.sevtinge.hyperceiler.libhook.rules.systemui.statusbar.network;
 
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Message;
@@ -26,35 +28,142 @@ import android.util.Log;
 
 import com.sevtinge.hyperceiler.common.utils.PrefsBridge;
 import com.sevtinge.hyperceiler.libhook.base.BaseHook;
-import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
+import com.sevtinge.hyperceiler.libhook.rules.systemui.statusbar.StatusBarRefreshClock;
 
 import io.github.lingqiqi5211.ezhooktool.xposed.common.HookParam;
+import io.github.lingqiqi5211.ezhooktool.xposed.java.IMethodHook;
 
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.WeakHashMap;
 
 public class NetworkSpeedSpacing extends BaseHook {
 
     private static final int MSG_UPDATE_NETWORK_SPEED = 200001;
+    private static final int MSG_UPDATE_TEXT = 100004;
     private static final int DEFAULT_INTERVAL = 40;
     private static final int MIN_INTERVAL = 10;
     private static final int MAX_INTERVAL = 100;
     private static final long ORIGINAL_INTERVAL = 4000L;
+    private static final String KEY_UPDATE_SPACING = "system_ui_statusbar_network_speed_update_spacings";
 
     // Values must not retain their weak keys through a Handler's this$0 field.
     private final WeakHashMap<Object, RefreshState> refreshStates = new WeakHashMap<>();
+    private final WeakHashMap<Object, WeakReference<Object>> postUpdateControllers = new WeakHashMap<>();
     private final ThreadLocal<Dispatch> dispatch = new ThreadLocal<>();
+    private final ThreadLocal<Boolean> flushingHeldUiMessage = new ThreadLocal<>();
+    private volatile Boolean hasStatusBarHiddenField;
+    private volatile boolean screenListenerRegistered;
+    private volatile boolean bypassNextHold;
+    private volatile long cachedIntervalMs = -1L;
     private boolean warned;
+
+    private volatile Field handlerThis0Field;
+    private volatile Field controllerBgHandlerField;
+    private volatile Field controllerUiHandlerField;
+    private volatile Field controllerContextField;
+    private volatile Field controllerSpeedStateField;
+    private volatile Field speedStateVisibleField;
+    private volatile Field controllerHiddenField;
+
+    private final SharedPreferences.OnSharedPreferenceChangeListener prefChangeListener =
+        (prefs, key) -> {
+            if (key != null && (key.equals(KEY_UPDATE_SPACING) || key.endsWith(KEY_UPDATE_SPACING))) {
+                cachedIntervalMs = readCustomInterval();
+            }
+        };
+
+    private final StatusBarRefreshClock.FrameTickListener frameTickListener =
+        new StatusBarRefreshClock.FrameTickListener() {
+            @Override
+            public long getIntervalMs() {
+                synchronized (refreshStates) {
+                    if (refreshStates.isEmpty()) return 0L;
+                }
+                return getCustomInterval();
+            }
+
+            @Override
+            public void onFrameTick(long nowMs, long alignedBoundaryMs) {
+                flushHeldUiMessages();
+            }
+        };
+
+    private final StatusBarRefreshClock.ScreenStateListener screenStateListener =
+        new StatusBarRefreshClock.ScreenStateListener() {
+            @Override
+            public void onScreenOn() {
+                handleScreenOn();
+            }
+
+            @Override
+            public void onScreenOff() {
+                handleScreenOff();
+            }
+        };
 
     @Override
     public void init() {
+        cachedIntervalMs = readCustomInterval();
+        try {
+            SharedPreferences sp = PrefsBridge.getSharedPreferences();
+            if (sp != null) {
+                sp.registerOnSharedPreferenceChangeListener(prefChangeListener);
+            }
+        } catch (Throwable ignored) {
+        }
+
+        registerHotReloadCleanup(() -> {
+            StatusBarRefreshClock.unregisterScreenListener(screenStateListener);
+            StatusBarRefreshClock.unregisterFrameTickListener(frameTickListener);
+            try {
+                SharedPreferences sp = PrefsBridge.getSharedPreferences();
+                if (sp != null) {
+                    sp.unregisterOnSharedPreferenceChangeListener(prefChangeListener);
+                }
+            } catch (Throwable ignored) {
+            }
+            screenListenerRegistered = false;
+            bypassNextHold = false;
+            cachedIntervalMs = -1L;
+            handlerThis0Field = null;
+            controllerBgHandlerField = null;
+            controllerUiHandlerField = null;
+            controllerContextField = null;
+            controllerSpeedStateField = null;
+            speedStateVisibleField = null;
+            controllerHiddenField = null;
+            List<RefreshState> states;
+            synchronized (refreshStates) {
+                states = new ArrayList<>(refreshStates.values());
+                refreshStates.clear();
+            }
+            for (RefreshState state : states) {
+                clearHeldUiMessage(state);
+            }
+            synchronized (postUpdateControllers) {
+                postUpdateControllers.clear();
+            }
+        });
+
         if (tryHookPostUpdateMethod()) return;
 
         try {
-            Class<?> nscClass = findClass("com.android.systemui.statusbar.policy.NetworkSpeedController");
+            Class<?> nscClass = findClassIfExists("com.android.systemui.statusbar.policy.NetworkSpeedController");
             if (nscClass != null) {
+                for (String fieldName : new String[]{"mBgHandler", "mHandler"}) {
+                    Field field = findFieldIfExists(nscClass, fieldName);
+                    if (field != null) {
+                        Class<?> fieldType = field.getType();
+                        if (fieldType != Handler.class && tryHookHandlerClass(fieldType)) {
+                            return;
+                        }
+                    }
+                }
                 for (Class<?> innerClass : nscClass.getDeclaredClasses()) {
-                    if (android.os.Handler.class.isAssignableFrom(innerClass) && tryHookHandlerClass(innerClass.getName())) {
+                    if (tryHookHandlerClass(innerClass)) {
                         return;
                     }
                 }
@@ -69,32 +178,236 @@ public class NetworkSpeedSpacing extends BaseHook {
 
     private boolean tryHookPostUpdateMethod() {
         try {
-            findClass("com.android.systemui.statusbar.policy.NetworkSpeedController")
-                .getDeclaredMethod("postUpdateNetworkSpeedDelay", long.class);
-
-            findAndHookMethod("com.android.systemui.statusbar.policy.NetworkSpeedController",
-                "postUpdateNetworkSpeedDelay", long.class, new PostUpdateHook());
-            return true;
-        } catch (NoSuchMethodException e) {
+            Class<?> nscClass = findClassIfExists("com.android.systemui.statusbar.policy.NetworkSpeedController");
+            if (nscClass == null) return false;
+            nscClass.getDeclaredMethod("postUpdateNetworkSpeedDelay", long.class);
+            return findAndHookMethod(nscClass, "postUpdateNetworkSpeedDelay", long.class, new PostUpdateHook()) != null;
+        } catch (Throwable e) {
             return false;
         }
     }
 
     private boolean tryHookHandlerClass(String className) {
+        return tryHookHandlerClass(findClassIfExists(className));
+    }
+
+    private boolean tryHookHandlerClass(Class<?> cls) {
+        if (cls == null || !Handler.class.isAssignableFrom(cls)) return false;
         try {
-            findAndHookMethod(className, "handleMessage", Message.class, new HandleMessageHook());
-            return true;
+            cls.getDeclaredMethod("handleMessage", Message.class);
+            return findAndHookMethod(cls, "handleMessage", Message.class, new HandleMessageHook()) != null;
         } catch (Throwable t) {
             return false;
+        }
+    }
+
+    private void ensureScreenListener(Object controller) {
+        if (screenListenerRegistered || controller == null) return;
+        Context ctx = getControllerContext(controller);
+        if (ctx == null) return;
+        synchronized (this) {
+            if (screenListenerRegistered) return;
+            screenListenerRegistered = true;
+            StatusBarRefreshClock.registerScreenListener(ctx, screenStateListener);
+            StatusBarRefreshClock.registerFrameTickListener(ctx, frameTickListener);
+        }
+    }
+
+    private Object readControllerFromHandler(Object handler) throws Throwable {
+        Field f = handlerThis0Field;
+        if (f == null) {
+            f = findFieldIfExists(handler.getClass(), "this$0");
+            if (f != null) {
+                f.setAccessible(true);
+                handlerThis0Field = f;
+            }
+        }
+        return f != null ? f.get(handler) : getObjectField(handler, "this$0");
+    }
+
+    private Object readControllerField(Object controller, String name, int slot) throws Throwable {
+        Field f = switch (slot) {
+            case 0 -> controllerBgHandlerField;
+            case 1 -> controllerUiHandlerField;
+            case 2 -> controllerContextField;
+            case 3 -> controllerSpeedStateField;
+            default -> null;
+        };
+        if (f == null) {
+            f = findFieldIfExists(controller.getClass(), name);
+            if (f != null) {
+                f.setAccessible(true);
+                switch (slot) {
+                    case 0 -> controllerBgHandlerField = f;
+                    case 1 -> controllerUiHandlerField = f;
+                    case 2 -> controllerContextField = f;
+                    case 3 -> controllerSpeedStateField = f;
+                    default -> {
+                    }
+                }
+            }
+        }
+        return f != null ? f.get(controller) : getObjectField(controller, name);
+    }
+
+    private Context getControllerContext(Object controller) {
+        if (controller == null) return null;
+        try {
+            Object ctx = readControllerField(controller, "mContext", 2);
+            return (ctx instanceof Context c) ? c : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private boolean isControllerVisible(Object controller) {
+        try {
+            Object speedState = readControllerField(controller, "mNetworkSpeedState", 3);
+            if (speedState != null) {
+                Field vf = speedStateVisibleField;
+                if (vf == null) {
+                    vf = findFieldIfExists(speedState.getClass(), "visible");
+                    if (vf != null) {
+                        vf.setAccessible(true);
+                        speedStateVisibleField = vf;
+                    }
+                }
+                boolean visible = vf != null ? vf.getBoolean(speedState) : getBooleanField(speedState, "visible");
+                if (!visible) return false;
+            }
+
+            Boolean hasHidden = hasStatusBarHiddenField;
+            if (hasHidden == null) {
+                Field hf = findFieldIfExists(controller.getClass(), "mIsStatusBarHidden");
+                if (hf != null) {
+                    hf.setAccessible(true);
+                    controllerHiddenField = hf;
+                }
+                hasHidden = hf != null;
+                hasStatusBarHiddenField = hasHidden;
+            }
+            if (hasHidden) {
+                Field hf = controllerHiddenField;
+                if (hf != null ? hf.getBoolean(controller) : getBooleanField(controller, "mIsStatusBarHidden")) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (Throwable t) {
+            warnOnce(t);
+            return true;
+        }
+    }
+
+    private void handleScreenOff() {
+        List<RefreshState> states;
+        synchronized (refreshStates) {
+            states = new ArrayList<>(refreshStates.values());
+        }
+        for (RefreshState state : states) {
+            clearHeldUiMessage(state);
+            Handler bg = state.bg.get();
+            if (bg != null) {
+                bg.removeMessages(MSG_UPDATE_NETWORK_SPEED);
+            }
+        }
+
+        List<Object> controllers = snapshotPostUpdateControllers();
+        for (Object controller : controllers) {
+            try {
+                Object background = readControllerField(controller, "mBgHandler", 0);
+                if (background instanceof Handler bg) {
+                    bg.removeMessages(MSG_UPDATE_NETWORK_SPEED);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private void handleScreenOn() {
+        bypassNextHold = true;
+        List<RefreshState> states;
+        synchronized (refreshStates) {
+            states = new ArrayList<>(refreshStates.values());
+        }
+        for (RefreshState state : states) {
+            Handler ui = state.ui.get();
+            if (ui != null) {
+                ui.post(() -> resumeOnControlHandler(state));
+            }
+        }
+
+        List<Object> controllers = snapshotPostUpdateControllers();
+        for (Object controller : controllers) {
+            try {
+                Object control = readControllerField(controller, "mHandler", 1);
+                if (control instanceof Handler ui) {
+                    ui.post(() -> {
+                        if (!StatusBarRefreshClock.isScreenInteractive(getControllerContext(controller))) return;
+                        if (!isControllerVisible(controller)) return;
+                        try {
+                            callMethod(controller, "postUpdateNetworkSpeedDelay", 0L);
+                        } catch (Throwable ignored) {
+                        }
+                    });
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private List<Object> snapshotPostUpdateControllers() {
+        List<Object> list = new ArrayList<>();
+        synchronized (postUpdateControllers) {
+            for (WeakReference<Object> ref : postUpdateControllers.values()) {
+                Object c = ref.get();
+                if (c != null) list.add(c);
+            }
+        }
+        return list;
+    }
+
+    private void resumeOnControlHandler(RefreshState state) {
+        try {
+            Object controller = state.controller.get();
+            Handler bg = state.bg.get();
+            if (controller == null || bg == null) return;
+            if (!StatusBarRefreshClock.isScreenInteractive(getControllerContext(controller))) return;
+            if (!isControllerVisible(controller)) return;
+            bg.removeMessages(MSG_UPDATE_NETWORK_SPEED);
+            bg.sendEmptyMessage(MSG_UPDATE_NETWORK_SPEED);
+        } catch (Throwable t) {
+            warnOnce(t);
         }
     }
 
     private class PostUpdateHook implements IMethodHook {
         @Override
         public void before(HookParam param) {
+            Object controller = param.getThisObject();
+            if (controller != null) {
+                synchronized (postUpdateControllers) {
+                    if (!postUpdateControllers.containsKey(controller)) {
+                        postUpdateControllers.put(controller, new WeakReference<>(controller));
+                    }
+                }
+                ensureScreenListener(controller);
+            }
+
             long interval = (long) param.getArgs()[0];
             if (interval == ORIGINAL_INTERVAL) {
-                param.getArgs()[0] = getCustomInterval();
+                if (!StatusBarRefreshClock.isScreenInteractive(getControllerContext(controller))) {
+                    try {
+                        Object background = readControllerField(controller, "mBgHandler", 0);
+                        if (background instanceof Handler bg) {
+                            bg.removeMessages(MSG_UPDATE_NETWORK_SPEED);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    param.setResult(null);
+                    return;
+                }
+                param.getArgs()[0] = StatusBarRefreshClock.nextAlignedDelayMs(getCustomInterval());
             }
         }
     }
@@ -105,16 +418,62 @@ public class NetworkSpeedSpacing extends BaseHook {
             try {
                 if (!(param.getArgs()[0] instanceof Message message)) return;
                 Object target = param.getThisObject();
-                Object controller = getObjectField(target, "this$0");
-                Object background = getObjectField(controller, "mBgHandler");
-                Object control = getObjectField(controller, "mHandler");
+                Object controller = readControllerFromHandler(target);
+                if (controller == null) return;
+                Object background = readControllerField(controller, "mBgHandler", 0);
+                Object control = readControllerField(controller, "mHandler", 1);
                 if (!(background instanceof Handler bg) || !(control instanceof Handler ui)
                     || bg == ui || bg.getClass() != ui.getClass()) return;
                 // This fallback observes both dispatchers through the same merged
                 // class. Different classes need a separate, verified hook plan.
+                boolean uiUpdate = target == ui && message.what == MSG_UPDATE_TEXT;
+                if (uiUpdate) {
+                    if (Boolean.TRUE.equals(flushingHeldUiMessage.get())) return;
+                    ensureScreenListener(controller);
+                    if (!StatusBarRefreshClock.isScreenInteractive(getControllerContext(controller))) {
+                        param.setResult(null);
+                        return;
+                    }
+                    long interval = getCustomInterval();
+                    long msUntil = StatusBarRefreshClock.msUntilNextBoundary(interval);
+                    if (!bypassNextHold && msUntil > 5L && msUntil <= 150L) {
+                        RefreshState state = getOrCreateState(controller, bg, ui);
+                        Message copy = Message.obtain(message);
+                        Message oldHeld;
+                        synchronized (state) {
+                            oldHeld = state.heldUiMessage;
+                            state.heldUiMessage = copy;
+                        }
+                        if (oldHeld != null) {
+                            oldHeld.recycle();
+                        }
+                        param.setResult(null);
+                        return;
+                    }
+                    bypassNextHold = false;
+                    return;
+                }
+
                 boolean periodic = target == bg && message.what == MSG_UPDATE_NETWORK_SPEED;
                 boolean visibility = target == ui && isVisibilityMessage(message.what);
                 if (!periodic && !visibility) return;
+
+                ensureScreenListener(controller);
+                Context ctx = getControllerContext(controller);
+                if (periodic && !StatusBarRefreshClock.isScreenInteractive(ctx)) {
+                    bg.removeMessages(MSG_UPDATE_NETWORK_SPEED);
+                    param.setResult(null);
+                    return;
+                }
+
+                if (periodic && ctx != null) {
+                    // 在 mBgHandler 后台线程完成自定义网速的 TrafficStats 采样与文本格式化，
+                    // 主线程 Choreographer.doFrame 仅直接读取内存快照，零 Binder IPC。
+                    try {
+                        NewNetworkSpeed.preSampleOnBackground(ctx);
+                    } catch (Throwable ignored) {
+                    }
+                }
 
                 beginDispatch(param.getArgs(), controller, bg, ui, periodic, visibility);
             } catch (Throwable t) {
@@ -159,16 +518,61 @@ public class NetworkSpeedSpacing extends BaseHook {
         }
     }
 
-    private void beginDispatch(Object[] args, Object controller, Handler bg, Handler ui,
-                               boolean periodic, boolean visibility) {
-        RefreshState state;
+    private RefreshState getOrCreateState(Object controller, Handler bg, Handler ui) {
         synchronized (refreshStates) {
-            state = refreshStates.get(controller);
+            RefreshState state = refreshStates.get(controller);
             if (state == null) {
                 state = new RefreshState(controller, bg, ui);
                 refreshStates.put(controller, state);
             }
+            return state;
         }
+    }
+
+    private void flushHeldUiMessages() {
+        List<RefreshState> states;
+        synchronized (refreshStates) {
+            if (refreshStates.isEmpty()) return;
+            states = new ArrayList<>(refreshStates.values());
+        }
+        for (RefreshState state : states) {
+            Message held;
+            synchronized (state) {
+                held = state.heldUiMessage;
+                state.heldUiMessage = null;
+            }
+            if (held == null) continue;
+            Handler ui = state.ui.get();
+            if (ui != null && Looper.myLooper() == ui.getLooper()) {
+                flushingHeldUiMessage.set(Boolean.TRUE);
+                try {
+                    ui.handleMessage(held);
+                } catch (Throwable t) {
+                    warnOnce(t);
+                } finally {
+                    flushingHeldUiMessage.remove();
+                    held.recycle();
+                }
+            } else {
+                held.recycle();
+            }
+        }
+    }
+
+    private static void clearHeldUiMessage(RefreshState state) {
+        Message oldHeld;
+        synchronized (state) {
+            oldHeld = state.heldUiMessage;
+            state.heldUiMessage = null;
+        }
+        if (oldHeld != null) {
+            oldHeld.recycle();
+        }
+    }
+
+    private void beginDispatch(Object[] args, Object controller, Handler bg, Handler ui,
+                               boolean periodic, boolean visibility) {
+        RefreshState state = getOrCreateState(controller, bg, ui);
         synchronized (state) {
             if (visibility) state.visibilityGeneration++;
             Dispatch current = new Dispatch(args, state, periodic,
@@ -192,9 +596,8 @@ public class NetworkSpeedSpacing extends BaseHook {
             Object controller = state.controller.get();
             if (ui == null || bg == null || controller == null
                 || Looper.myLooper() != ui.getLooper()) return;
-            Object speedState = getObjectField(controller, "mNetworkSpeedState");
-            boolean active = getBooleanField(speedState, "visible")
-                && !getBooleanField(controller, "mIsStatusBarHidden");
+            boolean active = isControllerVisible(controller)
+                && StatusBarRefreshClock.isScreenInteractive(getControllerContext(controller));
             // Reflection and preference IPC stay outside the module state lock.
             // Visibility only changes on this UI Looper in the target ROM.
             long interval = active ? getCustomInterval() : 0L;
@@ -222,9 +625,11 @@ public class NetworkSpeedSpacing extends BaseHook {
             }
             if (state.completedGeneration != state.visibilityGeneration) return;
             if (!bg.hasMessages(MSG_UPDATE_NETWORK_SPEED)) return;
-            long elapsed = Math.max(0L, SystemClock.uptimeMillis() - state.completedAt);
             bg.removeMessages(MSG_UPDATE_NETWORK_SPEED);
-            bg.sendEmptyMessageDelayed(MSG_UPDATE_NETWORK_SPEED, Math.max(0L, interval - elapsed));
+            bg.sendEmptyMessageDelayed(
+                MSG_UPDATE_NETWORK_SPEED,
+                StatusBarRefreshClock.nextPreSampleDelayMs(interval)
+            );
         }
     }
 
@@ -246,6 +651,7 @@ public class NetworkSpeedSpacing extends BaseHook {
         long completedAt;
         int running;
         boolean posted;
+        Message heldUiMessage;
 
         RefreshState(Object controller, Handler bg, Handler ui) {
             this.controller = new WeakReference<>(controller);
@@ -274,11 +680,18 @@ public class NetworkSpeedSpacing extends BaseHook {
     }
 
     private long getCustomInterval() {
-        int interval = PrefsBridge.getInt("system_ui_statusbar_network_speed_update_spacings", DEFAULT_INTERVAL);
+        long cached = cachedIntervalMs;
+        if (cached > 0L) return cached;
+        cached = readCustomInterval();
+        cachedIntervalMs = cached;
+        return cached;
+    }
+
+    private long readCustomInterval() {
+        int interval = PrefsBridge.getInt(KEY_UPDATE_SPACING, DEFAULT_INTERVAL);
         // The settings control permits 1.0–10.0 seconds. Corrupt/imported values
         // must not turn a SystemUI timer into a zero-delay or negative-delay loop.
         if (interval < MIN_INTERVAL || interval > MAX_INTERVAL) interval = DEFAULT_INTERVAL;
         return interval * 100L;
     }
 }
-

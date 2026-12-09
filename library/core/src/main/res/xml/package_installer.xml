@@ -38,6 +38,11 @@
             android:defaultValue="false" />
 
         <SwitchPreference
+            android:key="prefs_key_miui_package_installer_disable_registration_check"
+            android:title="@string/miui_package_installer_disable_registration_check"
+            android:defaultValue="false" />
+
+        <SwitchPreference
             android:key="prefs_key_miui_package_installer_disable_cloud_check"
             android:title="@string/miui_package_installer_disable_cloud_check"
             android:summary="@string/miui_package_installer_disable_cloud_check_desc"
@@ -51,6 +56,12 @@
         <SwitchPreference
             android:key="prefs_key_miui_package_installer_count_checking"
             android:title="@string/miui_package_installer_count_checking"
+            android:defaultValue="false" />
+
+        <SwitchPreference
+            android:key="prefs_key_miui_package_installer_hide_safe_review_tip"
+            android:title="@string/miui_package_installer_hide_safe_review_tip"
+            android:summary="@string/miui_package_installer_hide_safe_review_tip_desc"
             android:defaultValue="false" />
 
         <SwitchPreference

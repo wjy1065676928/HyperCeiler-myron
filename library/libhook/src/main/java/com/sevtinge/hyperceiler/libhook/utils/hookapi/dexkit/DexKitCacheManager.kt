@@ -64,6 +64,7 @@ internal object DexKitCacheManager {
     private const val TAG_DEFAULT = "DexKit"
     private const val DEXKIT_CACHE_DIR = "hyperceiler"
     private const val DEXKIT_CACHE_FILE = "dexkit_cache.json"
+    private const val NOT_FOUND_SENTINEL = "__DEXKIT_NOT_FOUND__"
 
     private val lock = Any()
 
@@ -81,6 +82,9 @@ internal object DexKitCacheManager {
 
     @Volatile
     private var cacheInitialized = false
+
+    @Volatile
+    private var nativeLibLoaded = false
 
     // ======================== 生命周期 ========================
 
@@ -103,22 +107,14 @@ internal object DexKitCacheManager {
                     "DexKit requires ApplicationInfo, unavailable for ${target.packageName}"
                 )
 
-            // 初始化 CacheBridge 缓存（每个进程只做一次）
+            // 初始化本地 JSON 缓存（每个进程只做一次）；仅在缓存未命中时再延迟加载 libdexkit.so 与原生桥
             if (!cacheInitialized) {
-                System.loadLibrary("dexkit")
-
                 val jsonCache = createJsonFileCache(appInfo, target)
-                try {
-                    DexKitCacheBridge.init(jsonCache)
-                } catch (_: IllegalStateException) {
-                    // 当前进程里已经初始化过，直接复用即可
-                }
                 cache = jsonCache
                 cacheInitialized = true
             }
 
-            // 创建或复用 RecyclableBridge
-            bridge = createRecyclableBridge(appInfo, target.classLoader)
+            bridge = null
 
             XposedLog.d(this.tag, "DexKitCacheManager initialized for ${target.packageName}")
         }
@@ -138,15 +134,36 @@ internal object DexKitCacheManager {
         // 缓存 key 不带前缀，由 strings / lists 分组隐式区分
         // 先尝试命中内存缓存，命中时不创建原生桥
         cache?.getString(key, null)?.let { cached ->
+            if (cached == NOT_FOUND_SENTINEL) {
+                throw IllegalArgumentException(
+                    "DexKit query '$key' found no unique member in ${currentTarget.packageName}" +
+                        " (cached miss)"
+                )
+            }
             return deserializeAndResolve(cached, classLoader) as T
         }
 
-        // 缓存未命中，获取原生桥执行查询
-        val currentBridge = bridge ?: throw IllegalStateException("DexKit not initialized")
+        // 缓存未命中，延迟加载 libdexkit.so 并获取原生桥执行查询
+        val currentBridge = getOrCreateBridge(currentTarget)
         var result: Any? = null
         currentBridge.withBridge { rawBridge ->
-            val baseData: BaseData? = try {
-                iDexKit.dexkit(rawBridge)
+            // 规则里普遍用 singleOrNull()/firstOrNull() 兜底，查不到时 IDexKit 会返回 null。
+            // 过去这里把 null 直接交给 resolveAndCache，最终在 else 分支的 baseData.javaClass
+            // 上抛出 "Attempt to invoke virtual method 'java.lang.Class java.lang.Object.getClass()'
+            // on a null object reference"：栈里只剩 DexKitCacheManager，既看不出是哪条查询，
+            // 也分不清是 0 个候选还是多个候选（设备日志 OS4.0.4.0：FuckMiuiUpload、
+            // powerkeeper/CustomRefreshRate 都是这一条）。改为在查询处就地失败，
+            // 同时对 null 结果写入负缓存，避免每次进程冷启动都重新加载 libdexkit.so 全量扫描 APK。
+            val baseData: BaseData = try {
+                val found = iDexKit.dexkit(rawBridge)
+                if (found == null) {
+                    cache?.putString(key, NOT_FOUND_SENTINEL)
+                    throw IllegalArgumentException(
+                        "DexKit query '$key' found no unique member in ${currentTarget.packageName}" +
+                            " (matcher matched 0 or more than 1 candidate)"
+                    )
+                }
+                found
             } catch (e: ReflectiveOperationException) {
                 throw RuntimeException(e)
             }
@@ -170,8 +187,8 @@ internal object DexKitCacheManager {
             return cachedList.map { deserializeAndResolve(it, classLoader) as T }
         }
 
-        // 缓存未命中，获取原生桥执行查询
-        val currentBridge = bridge ?: throw IllegalStateException("DexKit not initialized")
+        // 缓存未命中，延迟加载 libdexkit.so 并获取原生桥执行查询
+        val currentBridge = getOrCreateBridge(currentTarget)
         val resultList = mutableListOf<T>()
         currentBridge.withBridge { rawBridge ->
             val baseDataList = try {
@@ -222,10 +239,34 @@ internal object DexKitCacheManager {
      *
      * 仅在当前进程已经初始化 CacheBridge 时可用。
      */
+    private fun getOrCreateBridge(currentTarget: PackageTarget): RecyclableBridge {
+        bridge?.let { return it }
+        synchronized(lock) {
+            bridge?.let { return it }
+            val appInfo = currentTarget.applicationInfo
+                ?: throw IllegalStateException("DexKit requires ApplicationInfo, unavailable for ${currentTarget.packageName}")
+            if (!nativeLibLoaded) {
+                System.loadLibrary("dexkit")
+                val jsonCache = cache ?: createJsonFileCache(appInfo, currentTarget).also { cache = it }
+                try {
+                    DexKitCacheBridge.init(jsonCache)
+                } catch (_: IllegalStateException) {
+                    // 当前进程里已经初始化过，直接复用即可
+                }
+                nativeLibLoaded = true
+            }
+            return createRecyclableBridge(appInfo, currentTarget.classLoader).also { bridge = it }
+        }
+    }
+
     fun clearAllCache() {
         synchronized(lock) {
             if (cacheInitialized) {
-                DexKitCacheBridge.clearAllCache()
+                if (nativeLibLoaded) {
+                    DexKitCacheBridge.clearAllCache()
+                } else {
+                    cache?.clearAll()
+                }
                 cache?.flush()
             }
         }
@@ -309,13 +350,9 @@ internal object DexKitCacheManager {
 
     /**
      * 把新查询得到的 [BaseData] 解析为反射对象，同时缓存其序列化结果。
-     *
-     * [baseData] 声明为可空：DexKit 查询未命中时（例如 `singleOrNull()` 匹配到 0 条或
-     * 多条）会返回 null，此时应给出明确的错误信息，而不是在 `baseData.javaClass`
-     * 上抛出一个语义不明的 NullPointerException。
      */
     private fun resolveAndCache(
-        baseData: BaseData?,
+        baseData: BaseData,
         key: String,
         classLoader: ClassLoader
     ): Any {
@@ -332,10 +369,6 @@ internal object DexKitCacheManager {
                 cache?.putString(key, baseData.toDexClass().serialize())
                 baseData.getInstance(classLoader)
             }
-            null -> throw IllegalStateException(
-                "DexKit returned no result for key '$key': " +
-                    "the matcher probably matched 0 or more than 1 member"
-            )
             else -> throw IllegalStateException("Unknown BaseData type: ${baseData.javaClass}")
         }
     }

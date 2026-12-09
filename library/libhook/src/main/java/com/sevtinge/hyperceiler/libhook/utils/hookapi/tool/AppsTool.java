@@ -55,10 +55,14 @@ import com.sevtinge.hyperceiler.libhook.utils.api.ContextUtils;
 import com.sevtinge.hyperceiler.libhook.utils.hookapi.blur.MiBlurUtils;
 
 import java.util.ArrayList;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
+import com.sevtinge.hyperceiler.libhook.base.ModuleResourceRetirement;
+
 import io.github.lingqiqi5211.ezhooktool.xposed.EzResources;
+import io.github.lingqiqi5211.ezhooktool.xposed.EzXposed;
 
 public class AppsTool {
 
@@ -82,14 +86,42 @@ public class AppsTool {
 
     private static final FileObserver sFileObserver = null;
     private static final Executor sPermissionExecutor = Executors.newSingleThreadExecutor();
+    private static final ConcurrentHashMap<String, PackageInfo> sPackageInfoCache = new ConcurrentHashMap<>();
 
     public static synchronized Context getProtectedContext(Context context) {
         return context.createDeviceProtectedStorageContext();
     }
 
+    public static void ensureHostModuleResources(Context context) {
+        if (context == null) return;
+        Resources hostRes = context.getResources();
+        if (hostRes == null) return;
+        ModuleResourceRetirement.detachRetiredLoaders(hostRes);
+        EzResources.inject(hostRes);
+    }
+
+    @SuppressWarnings("deprecation")
     public static Resources getModuleRes(Context context) {
-        EzResources.inject(context);
-        return context.getResources();
+        if (context != null) {
+            ensureHostModuleResources(context);
+        }
+        Resources hostRes = context != null ? context.getResources() : null;
+        Resources baseModRes = null;
+        try {
+            baseModRes = EzXposed.getModuleRes();
+        } catch (Throwable ignored) {
+        }
+        if (baseModRes != null) {
+            if (hostRes != null) {
+                return new Resources(
+                    baseModRes.getAssets(),
+                    hostRes.getDisplayMetrics(),
+                    new Configuration(hostRes.getConfiguration())
+                );
+            }
+            return baseModRes;
+        }
+        return hostRes;
     }
 
     public static Context findContext(@ContextUtils.Duration int flag) {
@@ -242,11 +274,31 @@ public class AppsTool {
         return stackTrace[4].getMethodName();
     }
 
+    private static PackageInfo getPackageInfoCached(PackageTarget target) throws PackageManager.NameNotFoundException {
+        String pkgName = target.getPackageName();
+        String sourceDir = target.getApplicationInfo() != null && target.getApplicationInfo().sourceDir != null
+            ? target.getApplicationInfo().sourceDir
+            : "";
+        String cacheKey = pkgName + "|" + sourceDir;
+        PackageInfo cached = sPackageInfoCache.get(cacheKey);
+        if (cached != null) {
+            return cached;
+        }
+        Context ctx = findContext(FlAG_ONLY_ANDROID);
+        if (ctx == null) {
+            return null;
+        }
+        PackageInfo pi = ctx.getPackageManager().getPackageInfo(pkgName, 0);
+        if (pi != null) {
+            sPackageInfoCache.put(cacheKey, pi);
+        }
+        return pi;
+    }
+
     public static String getPackageVersionName(PackageTarget target) {
         try {
-            PackageManager pm = findContext(FlAG_ONLY_ANDROID).getPackageManager();
-            PackageInfo pi = pm.getPackageInfo(target.getPackageName(), 0);
-            return pi != null ? pi.versionName : "";
+            PackageInfo pi = getPackageInfoCached(target);
+            return pi != null && pi.versionName != null ? pi.versionName : "";
         } catch (Throwable e) {
             AndroidLog.e("getPackageVersionName", target.getPackageName(), e.toString());
             return "";
@@ -255,8 +307,7 @@ public class AppsTool {
 
     public static int getPackageVersionCode(PackageTarget target) {
         try {
-            PackageManager pm = findContext(FlAG_ONLY_ANDROID).getPackageManager();
-            PackageInfo pi = pm.getPackageInfo(target.getPackageName(), 0);
+            PackageInfo pi = getPackageInfoCached(target);
             return Math.toIntExact(pi != null ? pi.getLongVersionCode() : -1);
         } catch (Throwable e) {
             AndroidLog.e("getPackageVersionCode", target.getPackageName(), e.toString());

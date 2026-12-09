@@ -1181,6 +1181,13 @@ hc_layout_indicator_slide_only_entry:
     ldar w10, [x9]
     cmp w10, #2
     b.ne 3f
+    // The reactive closure's empty/dot branch already owns mode 2. Keep
+    // its stock show animation in editing; forcing hidden state 3 here would
+    // suppress the very child that the validated editing predicate admitted.
+    adrp x9, hc_layout_indicator_builder_owned
+    add x9, x9, :lo12:hc_layout_indicator_builder_owned
+    ldar w10, [x9]
+    cbnz w10, 1f
     /* The capsule's swipe path also requests normal dots (type 0). Preserve
      * editing/capsule/drawer types, and let original type 3 clear visible flags. */
     cbnz x3, 1f
@@ -2389,6 +2396,66 @@ hc_dart_columns_entry:
     ldr x16, [x16, :lo12:hc_dart_columns_original]
     br x16
 
+/* OS4 8.01+ PhoneRowColHandler.handle v2 splice at lsl x1,x2,#1; stp x1,x0,[x15];
+ * ldur x1,[x29,#frame]; add x4,x27,#pool_hi. Raw row is in x2 (-1 for phone arms,
+ * 0 for zero-row bypass); col Smi/Mint is in x0. Rejoin at ldr x4,[x4,#imm]; bl copyWith. */
+.globl hc_dart_columns_v2_entry
+.p2align 4
+hc_dart_columns_v2_entry:
+    dart_save
+    adrp x9, hc_dart_columns_hits
+    ldr x10, [x9, :lo12:hc_dart_columns_hits]
+    add x10, x10, #1
+    str x10, [x9, :lo12:hc_dart_columns_hits]
+    adrp x9, hc_dart_columns_ready
+    add x9, x9, :lo12:hc_dart_columns_ready
+    ldar w9, [x9]
+    cbz w9, 1f
+    adrp x9, hc_native_columns_request
+    add x9, x9, :lo12:hc_native_columns_request
+    ldar w9, [x9]
+    tbz w9, #0, 1f
+    cmn x2, #1
+    b.ne 1f
+    lsr w9, w9, #8
+    sub w10, w9, #1
+    cmp w10, #7
+    b.hi 1f
+    adrp x10, hc_grid_transient_seen
+    add x10, x10, :lo12:hc_grid_transient_seen
+    mov w11, #1
+    stlr w11, [x10]
+    lsl w0, w9, #1
+    lsl x1, x2, #1
+    adrp x9, hc_grid_autofit_requested
+    add x9, x9, :lo12:hc_grid_autofit_requested
+    ldar w9, [x9]
+    tbz w9, #0, 2f
+    lsr w9, w9, #8
+    sub w10, w9, #2
+    cmp w10, #14
+    b.hi 2f
+    lsl w1, w9, #1
+2:
+    adrp x9, hc_dart_columns_applied
+    ldr x10, [x9, :lo12:hc_dart_columns_applied]
+    add x10, x10, #1
+    str x10, [x9, :lo12:hc_dart_columns_applied]
+    dart_restore
+    stp x1, x0, [x15]
+    dynamic_load x1, x29, hc_dart_columns_frame
+    adrp x16, hc_dart_columns_pool_hi
+    ldr x16, [x16, :lo12:hc_dart_columns_pool_hi]
+    add x4, x27, x16
+    adrp x16, hc_dart_columns_continue
+    ldr x16, [x16, :lo12:hc_dart_columns_continue]
+    br x16
+1:
+    dart_restore
+    adrp x16, hc_dart_columns_original
+    ldr x16, [x16, :lo12:hc_dart_columns_original]
+    br x16
+
 /* A displayed transient grid must never leak back into native defaults, even
  * between disabling the preference and the next model rebuild. Keep ownership
  * sticky for this Home process; a clean Home start restores native persistence. */
@@ -2549,9 +2616,12 @@ hc_\family\()_\index\()_entry:
     add x16, x16, :lo12:hc_infinite_enabled
     ldarb w17, [x16]
     cbz w17, 8f
-    .if \index == 1
+    .if \index != 0
     adrp x16, hc_infinite_spring_callers
     add x16, x16, :lo12:hc_infinite_spring_callers
+    .if \index == 2
+    add x16, x16, #64
+    .endif
     .irp offset,0,8,16,24,32,40,48,56
     ldr x17, [x16, #\offset]
     eor x17, x17, x30
@@ -2664,6 +2734,11 @@ recent_entry 0, prestart
 recent_entry 0, report
 /* Shortcut list predicate, before entering a managed Dart frame. */
 recent_entry 0, shortcuts
+recent_entry 0, shortcutmenu
+recent_entry 0, shareapk
+recent_entry 0, shareapkclick
+recent_entry 0, freeformshortcut
+recent_entry 0, freeformshortcutclick
 recent_entry 0, recentshaptic
 recent_entry 1, recentshaptic
 recent_entry 2, recentshaptic
@@ -2676,6 +2751,7 @@ recent_entry 0, customtitle
 recent_entry 1, customtitle
 recent_entry 0, infinite
 recent_entry 1, infinite
+recent_entry 2, infinite
 recent_entry 0
 recent_entry 1
 recent_entry 2
@@ -2886,3 +2962,64 @@ hc_recent_entries:
 .endm
 dock_position_splice hc_dock_position0_entry, 0
 dock_position_splice hc_dock_position1_entry, 1
+
+/* Observe original Smi spans on the native stack only. Original managed calls,
+ * stack maps and rooted strategy objects remain at their original PCs. */
+.globl hc_medium_folder_begin_entry
+.p2align 4
+hc_medium_folder_begin_entry:
+    dart_save
+    workspace_native_save
+    bl hc_medium_folder_begin
+    workspace_native_restore
+    dart_restore
+    adrp x16, hc_medium_folder_originals
+    ldr x16, [x16, :lo12:hc_medium_folder_originals]
+    br x16
+
+.globl hc_medium_folder_capture_entry
+.p2align 4
+hc_medium_folder_capture_entry:
+    dart_save
+    workspace_native_save
+    mov x3, x0
+    mov x0, x29
+    mov x1, x2
+    mov x2, x3
+    bl hc_medium_folder_capture
+    workspace_native_restore
+    dart_restore
+    adrp x16, hc_medium_folder_originals
+    add x16, x16, :lo12:hc_medium_folder_originals
+    ldr x16, [x16, #8]
+    br x16
+
+.globl hc_medium_folder_geometry_entry
+.p2align 4
+hc_medium_folder_geometry_entry:
+    dart_save
+    workspace_native_save
+    mov x0, x1
+    mov x1, x30
+    mov x2, x29
+    bl hc_medium_folder_geometry
+    workspace_native_restore
+    dart_restore
+    adrp x16, hc_folder_icon_scale_original
+    ldr x16, [x16, :lo12:hc_folder_icon_scale_original]
+    br x16
+
+/* Closed-folder animation consumes the same independently scaled Size. */
+.globl hc_folder_closed_size_entry
+.p2align 4
+hc_folder_closed_size_entry:
+    dart_save
+    workspace_native_save
+    mov x0, sp
+    mov x1, x29
+    bl hc_folder_closed_size_body
+    workspace_native_restore
+    dart_restore
+    adrp x16, hc_folder_closed_size_original
+    ldr x16, [x16, :lo12:hc_folder_closed_size_original]
+    br x16

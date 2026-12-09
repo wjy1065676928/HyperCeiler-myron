@@ -102,6 +102,13 @@
 
     <header
         android:icon="@drawable/ic_default"
+        android:id="@+id/quicksearchbox"
+        android:summary="com.android.quicksearchbox"
+        android:title="@string/quicksearchbox"
+        app:inflatedXml="@xml/quicksearchbox"/>
+
+    <header
+        android:icon="@drawable/ic_default"
         android:id="@+id/telecom"
         android:summary="com.android.server.telecom"
         android:title="@string/telecom"
@@ -149,6 +156,13 @@
         android:title="@string/remotecontroller"
         app:inflatedXml="@xml/remotecontroller"/>
 
+     <header
+        android:icon="@drawable/ic_default"
+        android:id="@+id/fido"
+        android:summary="com.fido.asm"
+        android:title="@string/fido_asm"
+        app:inflatedXml="@xml/fido_asm"/>
+
     <header
         android:icon="@drawable/ic_default"
         android:id="@+id/lbe"
@@ -183,6 +197,13 @@
         android:summary="com.miui.analytics"
         android:title="@string/analytics"
         app:inflatedXml="@xml/analytics"/>
+
+    <header
+        android:id="@+id/carlink"
+        android:fragment="com.sevtinge.hyperceiler.hooker.CarlinkFragment"
+        android:icon="@drawable/ic_default"
+        android:summary="com.miui.carlink"
+        android:title="@string/carlink" />
 
     <header
         android:fragment="com.sevtinge.hyperceiler.hooker.AodFragment"
@@ -295,6 +316,13 @@
         android:summary="com.miui.packageinstaller"
         android:title="@string/package_installer"
         app:inflatedXml="@xml/package_installer"/>
+
+    <header
+        android:icon="@drawable/ic_default"
+        android:id="@+id/miui_passwords"
+        android:summary="com.miui.passwords"
+        android:title="@string/miui_passwords"
+        app:inflatedXml="@xml/miui_passwords"/>
 
     <header
         android:fragment="com.sevtinge.hyperceiler.hooker.PersonalAssistantFragment"
@@ -421,6 +449,7 @@
         android:summary="com.xiaomi.mtb"
         android:title="@string/mtb"
         app:inflatedXml="@xml/mtb"/>
+
 
     <header
         android:icon="@drawable/ic_default"

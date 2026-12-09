@@ -30,6 +30,7 @@ import android.os.IBinder
 import android.os.Parcel
 import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.Display
 import android.view.Surface
 import android.view.SurfaceControl
@@ -54,11 +55,7 @@ import java.util.concurrent.atomic.AtomicLong
  * using the existing system scope and remote preferences. No injected input window is necessary.
  */
 class HomeDockWindow : BaseHook() {
-    /**
-     * Shared constants. `internal` rather than `private` because [DockWindowModels]'s `Layer`
-     * carries [NO_SCENE] as a default and Kotlin's top-level `private` is file-scoped.
-     */
-    internal companion object {
+    private companion object {
         const val LOG_TAG = "system"
         const val METHOD_CLOSE = "close"
         const val METHOD_RELEASE = "release"
@@ -129,25 +126,177 @@ class HomeDockWindow : BaseHook() {
         const val SCENE_LOG_MIN_GAP_MS = 150L
     }
 
+    /**
+     * Sample-by-time console for a record whose interesting events are transitions.
+     *
+     * <p>Lives outside the companion because it carries mutable state; a plain object with an
+     * `@Volatile` stamp is enough for the frame loop, which is single-threaded under the layer lock.
+     */
+    private object SCENE_LOG {
+        @Volatile private var lastAtMs = 0L
 
+        /** @return true when this event should be recorded, and arms the window when it should. */
+        fun sample(): Boolean {
+            val now = SystemClock.uptimeMillis()
+            if (now - lastAtMs < SCENE_LOG_MIN_GAP_MS) return false
+            lastAtMs = now
+            return true
+        }
+    }
+    private object Surfaces {
+        fun buildLayer(name: String, parent: Any, color: Boolean): Any {
+            val builder = loadClass("android.view.SurfaceControl\$Builder").getConstructor().newInstance()
+            builder.callMethod("setName", name)
+            builder.callMethod("setParent", parent)
+            builder.callMethod("setHidden", true)
+            builder.callMethod(if (color) "setColorLayer" else "setEffectLayer")
+            return builder.callMethod("build")!!
+        }
 
+        fun destroySurface(surface: Any) {
+            val transaction = loadClass(TRANSACTION).getConstructor().newInstance()
+            try {
+                if (surface.callMethod(IS_VALID) == true) {
+                    transaction.callMethod("remove", surface)
+                    transaction.callMethod("apply")
+                }
+            } finally {
+                try { transaction.callMethod(METHOD_CLOSE) } finally { surface.callMethod(METHOD_RELEASE) }
+            }
+        }
 
-    internal val layers = IdentityHashMap<Any, Layer>()
+    }
+
+    private data class Settings(
+        val enabled: Boolean, val mode: Int, val color: Int, val height: Int,
+        val margin: Int, val bottom: Int, val radius: Int, val nightMode: Int,
+        val revealStyle: DockUnlockReveal.Style, val opacity: Int
+    ) {
+        companion object {
+            fun read() = Settings(
+                PrefsBridge.getBoolean("home_dock_bg_custom_enable"),
+                DockWindowPolicy.normalizeBackgroundMode(PrefsBridge.getStringAsInt("home_dock_add_blur", 1)),
+                PrefsBridge.getInt("home_dock_bg_color", 0),
+                PrefsBridge.getInt("home_dock_bg_height", 150),
+                PrefsBridge.getInt("home_dock_bg_margin_horizontal", 25),
+                PrefsBridge.getInt("home_dock_bg_margin_bottom", 15),
+                PrefsBridge.getInt("home_dock_bg_radius", 30),
+                PrefsBridge.getStringAsInt("home_other_home_mode", 0),
+                DockUnlockReveal.Style.of(PrefsBridge.getString("home_dock_unlock_style", "daybreak")),
+                PrefsBridge.getInt("home_dock_bg_opacity", 100).coerceIn(0, 100)
+            )
+        }
+        val blur get() = mode == 1 || mode == DockGlassPreset.MODE
+        val glass get() = mode == DockGlassPreset.MODE
+    }
+
+    private data class Appearance(val config: Settings, val bounds: DockWindowPolicy.Bounds,
+        val dark: Boolean, val visible: Boolean, val glass: DockGlassClient.Ticket?) {
+        val surface = glass?.lease
+        // A capture frozen with the drawable freeze still composites its last home frame, so the
+        // panel stays native glass. Only the vendor's undraw fallback has no visible source and
+        // needs the compositor fallback to carry it. Readiness is part of the key, so this flip
+        // re-runs applyAppearance.
+        val ready = glass?.ready == true && !glass.dead && surface != null && !glass.captureUndrawn
+        val key = "$config/$bounds/$dark/$visible/$surface/$ready/${glass?.dead}/" +
+            "${glass?.capturePaused}/${glass?.captureUndrawn}"
+    }
+
+    private data class Layer(val parent: Any, val effect: Any, val tint: Any,
+        var appearance: String = "", var glass: DockGlassClient.Ticket? = null,
+        var glassRotationEpoch: Int = 0,
+        val motion: DockRecentsMotion = DockRecentsMotion(),
+        val nativeMotion: DockNativeMotion = DockNativeMotion(),
+        var nativeUid: Int = -1, var nativePid: Int = -1,
+        var nativeApplied: Boolean = false, var overview: Boolean = false,
+        /**
+         * Last scene this layer reacted to, or [NO_SCENE] when there is none.
+         *
+         * <p>Deliberately *not* the same thing as "not initialised". Every place that used to
+         * write `-1` here is a place that either dropped the identity or lost the sample, and
+         * writing the same sentinel from the frame loop's invisible branch made the value flip
+         * between `-1` and a real scene on alternating frames - one `native motion scene=` record
+         * per flip. Clearing the identity clears this along with it, so the sentinel keeps its
+         * intended meaning: no sample has been accepted for this layout.
+         */
+        var nativeScene: Int = NO_SCENE,
+        var overviewGeneration: Long = 0, var nativeOverviewGeneration: Long = 0,
+        var lastOverviewValidationNs: Long = 0,
+        var lastVisible: Boolean? = null,
+        /** True while the launcher's overlay (minus-one screen) is what keeps this layer hidden. */
+        var overlayHidden: Boolean = false,
+        var lastGlassReady: Boolean? = null,
+        var motionSession: Any? = null, var motionClient: IBinder? = null,
+        var motionSamples: Int = 0, var motionEndPending: Boolean = false,
+        var baseY: Int = 0, var density: Float = 0f, var motionTime: Long = 0,
+        var nativeSampleDeadlineNs: Long = 0,
+        var autoAimSequence: Long = 0, var autoAimDeadlineNs: Long = 0,
+        var autoAimLive: Boolean = false, var autoAimSamples: Int = 0,
+        var x: Float = Float.NaN, var y: Float = Float.NaN,
+        /** Launcher frame size, the coordinate space [x]/[baseY] live in. Drives the AUTO_AIM pivot. */
+        var parentWidth: Int = 0, var parentHeight: Int = 0,
+        val reveal: DockUnlockReveal = DockUnlockReveal(),
+        var width: Int = 0, var height: Int = 0, var radius: Float = 0f,
+        var revealScaleX: Float = 1f, var revealScaleY: Float = 1f,
+        var revealCropWidth: Float = 1f, var revealCropHeight: Float = 1f,
+        var revealCornerProgress: Float = 1f,
+        var backgroundOpacity: Float = 1f,
+        var revealAlpha: Float = 1f, var revealSlide: Float = 0f,
+        /** When the current glass host died, so its replacement is rate limited. */
+        var glassDroppedAt: Long = 0L) {
+        /** Drop every cached native identity/sample after the launcher Session changed. */
+        fun resetNativeMotion() {
+            nativeMotion.reset()
+            nativeApplied = false
+            nativeScene = NO_SCENE
+            nativeSampleDeadlineNs = 0
+            motionSamples = 0
+            motionEndPending = false
+            nativeUid = -1
+            nativePid = -1
+            resetAutoAim()
+        }
+
+        /**
+         * Drop everything that authenticates a native sample, keeping the layout state.
+         *
+         * <p>This is the half of [resetNativeMotion] that a layer which merely stopped being
+         * visible needs: the sample it was following is gone, so the next accepted one must not be
+         * compared against a scene from the previous session - but the window is still the same
+         * window, so re-resolving its Session on every hidden frame would be pure churn.
+         */
+        fun clearNativeSample() {
+            nativeMotion.reset()
+            nativeApplied = false
+            nativeScene = NO_SCENE
+            nativeSampleDeadlineNs = 0
+            resetAutoAim()
+        }
+
+        /** Drop the live unlock footprint without disturbing the independent recents state. */
+        fun resetAutoAim() {
+            autoAimSequence = 0
+            autoAimDeadlineNs = 0
+            autoAimLive = false
+            autoAimSamples = 0
+        }
+    }
+    private val layers = IdentityHashMap<Any, Layer>()
     // Protected by layers; do not retain retired launcher windows when the dock is disabled.
-    internal var revealStyleWindow = WeakReference<Any>(null)
-    internal val observed = HashSet<String>()
-    internal var stopped = false
-    internal var settings = Settings.read()
-    internal var service: Any? = null
-    internal var blurAvailable = true
+    private var revealStyleWindow = WeakReference<Any>(null)
+    private val observed = HashSet<String>()
+    @Volatile private var stopped = false
+    @Volatile private var settings = Settings.read()
+    @Volatile private var service: Any? = null
+    private var blurAvailable = true
     private var revealScalingAvailable = true
     private var revealCropAvailable = true
     // Protected by WM_LOCK, then layers. Covers a Dock created by the unlock traversal itself.
-    internal var pendingRevealAt = -1L
+    private var pendingRevealAt = -1L
 
     // TODO(twitch-diag): temporary - true for 3s after each unlock so the post-reveal write
     // sequence (which writer moves the dock when) can be traced; remove once the twitch is fixed.
-    internal fun revealDebugActive(): Boolean =
+    private fun revealDebugActive(): Boolean =
         pendingRevealAt >= 0L && SystemClock.uptimeMillis() - pendingRevealAt <= 3000L
 
     // TODO(twitch-diag): rate limit for the temporary frame-write trace.
@@ -162,18 +311,19 @@ class HomeDockWindow : BaseHook() {
      * keeps its current material (and the reveal's fade-in hides most of that period anyway);
      * exactly one rebuild is allowed once the window closes.
      */
-    internal fun materialSettleActive(): Boolean =
+    private fun materialSettleActive(): Boolean =
         pendingRevealAt >= 0L && SystemClock.uptimeMillis() - pendingRevealAt <= MATERIAL_SETTLE_MS
-    internal var commandSamples = 0
-    private val processGuard = DockGlassProcessGuard()
+    private var commandSamples = 0
+    private val rendererBroker = DockGlassRendererBroker()
     private val displayListenerRegistered = AtomicBoolean(false)
     private val rotationHookFailureReported = AtomicBoolean(false)
-    internal val glassClient = DockGlassClient(processGuard, { requestTraversal() },
+    private val glassClient = DockGlassClient(rendererBroker, { requestTraversal() },
         // New hosts retain the settle guard; a retained source can resume as soon as portrait returns.
         rotationSettling = { layerUpdate.isRotationSettling() },
         rotationActive = { layerUpdate.isDisplayRotated() })
-    internal val nativeMotionEndpoint = DockNativeMotionEndpoint(
+    private val nativeMotionEndpoint = DockNativeMotionEndpoint(
         {
+            requestTraversal() // Editing changes background visibility, not just animation pose.
             if (directMotionAvailable) scheduleAnimationFrame(true) else {
                 requestTraversal()
                 scheduleDirectMotionRecovery()
@@ -185,12 +335,12 @@ class HomeDockWindow : BaseHook() {
             if (directMotionAvailable) scheduleAnimationFrame() else scheduleDirectMotionRecovery()
         },
         glassClient::record)
-    internal val nativeMotionReply = ThreadLocal<Int>()
-    internal val recentsStatusBar = HomeRecentsStatusBarOS4(glassClient::record)
-    internal val layoutEndpoint = HomeLayoutNativeEndpointOS4()
-    internal val layoutReply = ThreadLocal<HomeLayoutNativeEndpointOS4.Snapshot>()
-    internal val combinedReply = ThreadLocal<HomeLayoutNativeEndpointOS4.CombinedSnapshot>()
-    internal val hyosReply = ThreadLocal<Int>()
+    private val nativeMotionReply = ThreadLocal<Int>()
+    private val recentsStatusBar = HomeRecentsStatusBarOS4({ screenInteractive(fallback = false) }, glassClient::record)
+    private val layoutEndpoint = HomeLayoutNativeEndpointOS4()
+    private val layoutReply = ThreadLocal<HomeLayoutNativeEndpointOS4.Snapshot>()
+    private val combinedReply = ThreadLocal<HomeLayoutNativeEndpointOS4.CombinedSnapshot>()
+    private val hyosReply = ThreadLocal<Int>()
     private data class ScheduledFrame(val epoch: Long, val tick: Runnable)
     /** One background transform for one frame. The pose is identity unless the reveal is live. */
     private data class FrameUpdate(val layer: Layer, val y: Float,
@@ -202,8 +352,8 @@ class HomeDockWindow : BaseHook() {
     private val urgentFrameRecoveryScheduled = AtomicBoolean(false)
     private val directRecoveryScheduled = AtomicBoolean(false)
     private val nativeBindSweepScheduled = AtomicBoolean(false)
-    internal var animationAvailable = true
-    internal var directMotionAvailable = true
+    @Volatile private var animationAvailable = true
+    @Volatile private var directMotionAvailable = true
     // Owned and used only on WMS's handler thread, and driven by a plain Handler post rather
     // than a Choreographer. A vsync receiver we create inside system_server can be torn down
     // by the platform (null DisplayEventReceiver.mReceiverPtr) while the display looper still
@@ -224,7 +374,7 @@ class HomeDockWindow : BaseHook() {
     private var prepareFailures = 0
     private var prepareFailureWindowAt = 0L
     /** Minimum gap between replacing a dead glass host, so a crash loop cannot spin. */
-    internal val GLASS_REBUILD_BACKOFF_MS = 2_000L
+    private val GLASS_REBUILD_BACKOFF_MS = 2_000L
     /** Current sweep cadence; backs off while idle, resets to the fast interval on any activity. */
     @Volatile private var sweepIntervalMs = NATIVE_BIND_SWEEP_MS
 
@@ -260,13 +410,13 @@ class HomeDockWindow : BaseHook() {
      * which keeps the worker running exactly as before instead of silently switching Dock
      * maintenance off.
      */
-    private fun screenInteractive(): Boolean = runCatching {
+    private fun screenInteractive(fallback: Boolean = true): Boolean = runCatching {
         val manager = powerManager ?: run {
             val context = service?.getObjectFieldAs<Context>("mContext")
             context?.getSystemService(PowerManager::class.java)?.also { powerManager = it }
         }
-        if (manager == null) true else manager.isInteractive
-    }.getOrDefault(true)
+        manager?.isInteractive ?: fallback
+    }.getOrDefault(fallback)
 
     /**
      * The panel can remain interactive for hours while another app covers the launcher. In that
@@ -281,21 +431,21 @@ class HomeDockWindow : BaseHook() {
     private fun launcherWindowVisible(): Boolean = runCatching {
         val wm = service ?: return@runCatching true
         synchronized(wm.getObjectFieldAs<Any>(WM_LOCK)) {
+            HomeDockBackendOS4.INSTANCE.window()?.let { return@runCatching it.callMethod("isVisible") == true }
             synchronized(layers) {
                 layers.isEmpty() || layers.keys.any { it.callMethod("isVisible") == true }
             }
         }
     }.getOrDefault(true)
 
-    internal fun desktopDrawable(): Boolean = screenInteractive() && launcherWindowVisible()
+    private fun desktopDrawable(): Boolean = screenInteractive() && launcherWindowVisible()
 
     override fun init() {
         refreshSettings()
-        glassClient.record("hook init diagnosticVersion=37 enabled=${settings.enabled} mode=${settings.mode}")
+        glassClient.record("hook init diagnosticVersion=38 enabled=${settings.enabled} mode=${settings.mode}")
         glassClient.record("glass capture warmup=positive-alpha-v1 idleWait=retain-producer-v1")
         glassClient.record("glass rotation return=retained-capture-v3 pause=before-wallpaper-zoom resume=pose-committed")
-        runCatching { processGuard.install() }
-            .onFailure { glassClient.record("renderer guard unavailable=${it.javaClass.simpleName}") }
+        glassClient.record("glass renderer=SystemUI appLifetimeIndependent=true noFreezerExemption=true")
         val prefs = PrefsBridge.getSharedPreferences()
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key == null || key.contains("home_dock_") || key.endsWith("home_other_home_mode")) {
@@ -311,11 +461,11 @@ class HomeDockWindow : BaseHook() {
         prefs?.registerOnSharedPreferenceChangeListener(listener)
         registerHotReloadCleanup {
             stopped = true
+            HomeDockBackendOS4.INSTANCE.uninstall(backendController)
             recentsStatusBar.close()
             prefs?.unregisterOnSharedPreferenceChangeListener(listener)
             synchronized(layers) { layers.keys.toList().forEach { removeLayer(it) } }
             glassClient.close()
-            processGuard.close()
             service?.getObjectFieldAs<Handler>(WM_HANDLER)?.post {
                 cancelScheduledFrame()
                 runCatching { motionTransaction?.callMethod("close") }
@@ -324,9 +474,10 @@ class HomeDockWindow : BaseHook() {
                 nativeBindSweepScheduled.set(false)
             }
         }
-        DockWindowHooks(this, loadClass("com.android.server.wm.WindowState")).install()
+        WindowHooks(loadClass("com.android.server.wm.WindowState")).install()
         installRotationHook()
         installUnlockReveal()
+        HomeDockBackendOS4.INSTANCE.install(backendController)
         XposedLog.i(TAG, LOG_TAG, "WMS dock hook ready: enabled=${settings.enabled}, blur=${settings.blur}")
     }
 
@@ -349,7 +500,7 @@ class HomeDockWindow : BaseHook() {
      *
      * @return true when at least one value actually changed.
      */
-    internal fun refreshSettings(): Boolean {
+    private fun refreshSettings(): Boolean {
         val latest = runCatching { Settings.read() }.getOrNull() ?: return false
         // The provider reads the file the settings UI wrote, so it is the source of truth. The
         // remote snapshot system_server sees can be stale for a whole process lifetime when the
@@ -391,10 +542,817 @@ class HomeDockWindow : BaseHook() {
     }
 
     /** Keeps optional scene-hook failures separate from the background's lifecycle. */
+    private inner class WindowHooks(private val windowClass: Class<*>) {
+        private val attrsField = windowClass.getDeclaredField("mAttrs").apply { isAccessible = true }
 
+        fun install() {
+            recentsStatusBar.install(windowClass)
+            windowClass.getDeclaredMethod("prepareSurfaces").apply { isAccessible = true }
+                .createAfterHook { param -> runCatching { prepareWindow(param.thisObject) }.onFailure { notePrepareFailure(it) } }
+            windowClass.getDeclaredMethod("removeImmediately").apply { isAccessible = true }
+                .createBeforeHook { param ->
+                    recentsStatusBar.removed(param.thisObject)
+                    synchronized(layers) {
+                        removeLayer(param.thisObject)
+                    }
+                }
+            installNativeMotionTransaction()
+            installWallpaper()
+        }
 
-    internal val layerUpdate = DockLayerUpdater(this)
-    internal fun updateLayer(window: Any) {
+        private fun installNativeMotionTransaction() {
+            runCatching {
+                val stub = loadClass("android.view.IWindowManager\$Stub")
+                val transact = stub.getDeclaredMethod("onTransact", Integer.TYPE, Parcel::class.java,
+                    Parcel::class.java, Integer.TYPE).apply { isAccessible = true }
+                transact.createBeforeHook { param ->
+                        // A hot reload cannot physically remove callbacks already registered in
+                        // system_server. Never short-circuit here: restore the Parcel so every live
+                        // endpoint can observe the same frame, including the newest hook.
+                        if (stopped) return@createBeforeHook
+                        val code = param.args[0] as Int
+                        if (code == HomeLayoutNativeEndpointOS4.OBSERVE_TRANSACTION_CODE) {
+                            val reply = param.args[2] as? Parcel ?: return@createBeforeHook
+                            try {
+                                layoutEndpoint.observe(param.args[1] as Parcel, reply, param.args[3] as Int)
+                            } catch (error: Exception) {
+                                reply.writeException(error)
+                            }
+                            param.result = true
+                            return@createBeforeHook
+                        }
+                        if (code == HomeRecentsStatusBarOS4.TRANSACTION) {
+                            val reply = param.args[2] as? Parcel ?: return@createBeforeHook
+                            recentsStatusBar.receive(param.args[1] as Parcel, reply, param.args[3] as Int)
+                            param.result = true
+                            return@createBeforeHook
+                        }
+                        if (code == com.sevtinge.hyperceiler.libhook.provider.DockGlassRendererProtocol.REGISTER) {
+                            val reply = param.args[2] as? Parcel ?: return@createBeforeHook
+                            try {
+                                rendererBroker.receive(param.args[1] as Parcel, reply, param.args[3] as Int)
+                                requestTraversal()
+                            } catch (error: Exception) {
+                                reply.writeException(error)
+                            }
+                            param.result = true
+                            return@createBeforeHook
+                        }
+                        if (code == com.sevtinge.hyperceiler.libhook.rules.home.recent.HomeRecentsHapticEndpointOS4.TRANSACTION ||
+                            code == com.sevtinge.hyperceiler.libhook.rules.home.recent.HomeRecentsHapticEndpointOS4.TRANSACTION_V2) {
+                            val reply = param.args[2] as? Parcel ?: return@createBeforeHook
+                            com.sevtinge.hyperceiler.libhook.rules.home.recent.HomeRecentsHapticEndpointOS4.receive(
+                                param.args[1] as Parcel, reply, param.args[3] as Int,
+                                code == com.sevtinge.hyperceiler.libhook.rules.home.recent.HomeRecentsHapticEndpointOS4.TRANSACTION_V2)
+                            param.result = true
+                            return@createBeforeHook
+                        }
+                        if (code == com.sevtinge.hyperceiler.libhook.rules.home.gesture.HomeShakeWireOS4.TRANSACTION) {
+                            val reply = param.args[2] as? Parcel ?: return@createBeforeHook
+                            com.sevtinge.hyperceiler.libhook.rules.home.gesture.HomeQuickSwitchOS4.receiveShake(
+                                param.args[1] as Parcel, reply, param.args[3] as Int)
+                            param.result = true
+                            return@createBeforeHook
+                        }
+                        if (code == com.sevtinge.hyperceiler.libhook.rules.home.gesture.HomeQuickSwitchOS4.TRANSACTION) {
+                            val reply = param.args[2] as? Parcel ?: return@createBeforeHook
+                            com.sevtinge.hyperceiler.libhook.rules.home.gesture.HomeQuickSwitchOS4.receive(
+                                param.args[1] as Parcel, reply, param.args[3] as Int)
+                            param.result = true
+                            return@createBeforeHook
+                        }
+                        val layout = code == HomeLayoutNativeEndpointOS4.TRANSACTION_CODE
+                        val hyos = code == HomeLayoutNativeEndpointOS4.HYOS_TRANSACTION_CODE
+                        val combined = code == HomeLayoutNativeEndpointOS4.COMBINED_TRANSACTION_CODE ||
+                            code == HomeLayoutNativeEndpointOS4.COMBINED_BACK_TRANSACTION_CODE ||
+                            code == HomeLayoutNativeEndpointOS4.COMBINED_SHORTCUT_TRANSACTION_CODE ||
+                            code == HomeLayoutNativeEndpointOS4.COMBINED_SHORTCUT_ACTIONS_TRANSACTION_CODE
+                        if (!layout && !hyos && !combined && !DockNativeMotionEndpoint.handles(code)) return@createBeforeHook
+                        val data = param.args[1] as Parcel
+                        val position = data.dataPosition()
+                        if (layout) layoutReply.remove() else if (hyos) hyosReply.remove()
+                        else if (combined) combinedReply.remove() else nativeMotionReply.remove()
+                        runCatching {
+                            if (combined) {
+                                combinedReply.set(layoutEndpoint.receiveCombinedSnapshot(data, param.args[3] as Int))
+                            } else if (hyos) {
+                                hyosReply.set(layoutEndpoint.receiveHyosFlags(data, param.args[3] as Int))
+                            } else if (layout) {
+                                layoutReply.set(layoutEndpoint.receive(data, param.args[3] as Int))
+                            } else {
+                                nativeMotionReply.set(nativeMotionEndpoint.receive(
+                                    code, data, param.args[3] as Int))
+                            }
+                        }.onFailure {
+                            val diagnostic = if (layout) "native-layout-transaction-error"
+                                else "native-motion-transaction-error"
+                            if (observed.add(diagnostic)) {
+                                glassClient.record("native transaction rejected=${it.javaClass.simpleName}")
+                            }
+                        }.also {
+                            data.setDataPosition(position)
+                        }
+                    }
+                transact.createAfterHook { param ->
+                    val code = param.args[0] as Int
+                    val layout = code == HomeLayoutNativeEndpointOS4.TRANSACTION_CODE
+                    val hyos = code == HomeLayoutNativeEndpointOS4.HYOS_TRANSACTION_CODE
+                    val combinedBack = code == HomeLayoutNativeEndpointOS4.COMBINED_BACK_TRANSACTION_CODE
+                    val combinedShortcut = code == HomeLayoutNativeEndpointOS4.COMBINED_SHORTCUT_TRANSACTION_CODE
+                    val combinedShortcutActions = code == HomeLayoutNativeEndpointOS4.COMBINED_SHORTCUT_ACTIONS_TRANSACTION_CODE
+                    val combined = combinedBack || combinedShortcut || combinedShortcutActions ||
+                        code == HomeLayoutNativeEndpointOS4.COMBINED_TRANSACTION_CODE
+                    val state = code == DockNativeMotionEndpoint.STATE_TRANSACTION_CODE
+                    if (stopped
+                        || (!layout && !hyos && !combined && !state && !DockNativeMotionEndpoint.handles(code))) {
+                        return@createAfterHook
+                    }
+                    val reply = param.args[2] as? Parcel ?: return@createAfterHook
+                    reply.setDataPosition(0)
+                    if (combined) {
+                        val result = combinedReply.get()
+                        combinedReply.remove()
+                        HomeLayoutNativeEndpointOS4.writeCombinedReply(reply, result, combinedBack, combinedShortcut, combinedShortcutActions)
+                    } else if (hyos) {
+                        val flags = hyosReply.get() ?: -1
+                        hyosReply.remove()
+                        reply.writeInt(HomeLayoutNativeEndpointOS4.HYOS_ACK)
+                        reply.writeInt(if (flags >= 0) 1 else 0)
+                        reply.writeInt(if (flags >= 0) flags else 0)
+                    } else if (state) {
+                        // Answered here, not pushed: system_server is the only side that knows
+                        // whether the panel is interactive and its own WindowState is visible.
+                        // The launcher-native side has no reverse channel to be told. The body is
+                        // empty, so there is nothing to
+                        // parse in the before hook - it only has to leave the code alone.
+                        reply.writeInt(DockNativeMotionEndpoint.STATE_ACK)
+                        reply.writeInt(if (desktopDrawable()) 1 else 0)
+                    } else if (layout) {
+                        val result = layoutReply.get()
+                        layoutReply.remove()
+                        HomeLayoutWire.write(reply, result,
+                            HomeLayoutNativeEndpointOS4.gestureConfig(), android.os.Process.myPid())
+                    } else {
+                        val acknowledgment = nativeMotionReply.get() ?: DockNativeMotionEndpoint.ACK
+                        nativeMotionReply.remove()
+                        reply.writeInt(acknowledgment)
+                    }
+                    param.result = true
+                }
+                HomeLayoutNativeEndpointOS4.startCombinedPrefetch()
+                glassClient.record("native motion IWindowManager endpoint ready")
+            }.onFailure {
+                glassClient.record("native motion IWindowManager endpoint unavailable=${it.javaClass.simpleName}")
+            }
+        }
+
+        private fun prepareWindow(window: Any) {
+            if (stopped) return
+            val attrs = attrsField.get(window) as WindowManager.LayoutParams
+            if (attrs.packageName != "com.miui.home") return
+            if (HomeDockBackendOS4.INSTANCE.suppressed()) return
+            // Only launcher windows reach this point, so this is the cheapest place to pick up a
+            // changed parameter. It is what makes an edit survive a desktop restart: the restart
+            // rebuilds the WindowState and traverses into here, but it never re-creates the hook.
+            // The style query is asynchronous and throttled; its result lands on a later traversal.
+            glassClient.refreshRevealStyle()
+            glassClient.refreshGeometry()
+            refreshSettings()
+            val title = attrs.title.toString()
+            synchronized(layers) {
+                if (stopped) return
+                if (settings.enabled && observed.size < 12 && observed.add("${attrs.type}:$title")) {
+                    XposedLog.i(TAG, LOG_TAG, "Launcher window: type=${attrs.type}, title=${title.take(160)}")
+                }
+                if (!isLauncher(window, attrs)) return
+                service = window.getObjectFieldAs<Any>("mWmService")
+                recentsStatusBar.bind(window, service!!)
+                // Unconditional on purpose: this is the *bootstrap* for the provider channel, so
+                // gating it on settings.enabled would deadlock. settings.enabled is itself only
+                // trustworthy once the provider has answered (see refreshSettings()), and the
+                // provider read needs styleContext, which only bindDiagnostics() assigns. Whenever
+                // LSPosed's remote push is lost - the exact failure this whole path exists to
+                // survive - the snapshot stays frozen at its old value, the gate never opens, and
+                // the geometry knobs can never be refreshed again. The context is only used for
+                // read-only content queries, so binding it while the dock is disabled costs one
+                // object reference and nothing else.
+                glassClient.bindDiagnostics(service!!.getObjectFieldAs<Context>("mContext"))
+                if (revealStyleWindow.get() !== window) {
+                    revealStyleWindow = WeakReference(window)
+                    // system_server survives a launcher restart. Bypass its old 30 s style limit
+                    // once per new window, asynchronously, never query under WMS/layers locks.
+                    glassClient.refreshRevealStyle(force = true)
+                    glassClient.refreshGeometry(force = true)
+                }
+                registerDisplayListener()
+                updateLayer(window)
+                scheduleNativeBindSweep()
+            }
+        }
+
+        private fun isLauncher(window: Any, attrs: WindowManager.LayoutParams): Boolean =
+            DockWindowPolicy.isLauncherWindow(attrs.packageName, attrs.title.toString(), attrs.type,
+                window.callMethod("getDisplayId") as Int)
+
+        private fun installWallpaper() {
+            // Read only the exact launcher's scoped command; never alter wallpaper or gesture handling.
+            runCatching {
+                val endpoint = DockWallpaperEndpoint.resolve(loadClass("com.android.server.wm.WallpaperController"),
+                    windowClass, loadClass("com.android.server.wm.Session"), IBinder::class.java, Bundle::class.java)
+                val command = endpoint.method().apply { isAccessible = true }
+                command.createBeforeHook { param ->
+                    runCatching { wallpaperCommand(endpoint, param, captureOnly = true) }
+                        .onFailure { reportMotionError(it) }
+                }
+                command.createAfterHook { param ->
+                    runCatching { wallpaperCommand(endpoint, param) }.onFailure { reportMotionError(it) }
+                }
+                XposedLog.i(TAG, LOG_TAG, "Dock recents motion observer ready")
+                glassClient.record("motion observer ready endpoint=${command.toGenericString()}")
+            }.onFailure {
+                glassClient.record("motion observer unsupported=${it.javaClass.simpleName}: ${it.message?.take(160)}")
+                XposedLog.w(TAG, LOG_TAG, "Dock recents motion unsupported; keeping background", it)
+            }
+        }
+
+        private fun wallpaperCommand(endpoint: DockWallpaperEndpoint.Endpoint, param: HookParam,
+            captureOnly: Boolean = false) {
+            if (stopped || !settings.enabled) return
+            val wm = service ?: return
+            // Session callbacks may run after WMS releases its lock. Preserve WM -> layer lock order.
+            synchronized(wm.getObjectFieldAs<Any>(WM_LOCK)) {
+                synchronized(layers) {
+                    if (stopped || !settings.enabled) return
+                    val window = if (endpoint.sessionScoped()) {
+                        layers.entries.firstOrNull { (_, layer) ->
+                            DockWallpaperEndpoint.ownsWindow(layer.motionSession, layer.motionClient,
+                                param.thisObject, param.args[0])
+                        }?.key ?: return
+                    } else param.args[0] ?: return
+                    val attrs = attrsField.get(window) as WindowManager.LayoutParams
+                    if (!isLauncher(window, attrs)) return
+                    val extras = param.args[5] as? Bundle
+                    if (!captureOnly) recordCommand(param.args[1], extras)
+                    val action = param.args[1] as? String
+                    if (action != DockRecentsMotion.WALLPAPER_ACTION) return
+                    if (extras == null) return
+                    @Suppress("DEPRECATION")
+                    val scale = (extras.get("scale_to") as? Number)?.toDouble() ?: return
+                    val sceneAction = extras.getString("action")
+                    val command = param.args[1] as String
+                    val isSetTo = sceneAction == "setTo"
+                    val overview = DockRecentsMotion.overviewTarget(command, sceneAction, scale) ?: return
+                    if (captureOnly) {
+                        val glass = layers[window]?.glass ?: return
+                        if (overview || DockRecentsMotion.homeTarget(command, sceneAction, scale)) {
+                            glassClient.releaseDepartureHold(glass)
+                            // A plain app switch never rotates the display, so thaw the frozen home
+                            // sample here. During a rotation the display is still landscape at this
+                            // command and the rotation return owns the thaw instead.
+                            if (!layerUpdate.isDisplayRotated()) {
+                                glassClient.resumeFrozenCapture(glass, "home-command")
+                            }
+                            requestTraversal()
+                        } else if (DockRecentsMotion.leavingHomeTarget(command, sceneAction, scale)) {
+                            // The app-launch zoom fires while the home wallpaper is still the blur
+                            // source. Freeze here so the retained frame carries the home sample; the
+                            // freeze keeps the panel drawn, so unlike the old undraw pause this costs
+                            // nothing on the visible Dock and removes the app's colours from the
+                            // returning frame.
+                            glassClient.holdForDeparture(glass)
+                        }
+                        // No departure hold on the generic path: pausing there put the still-visible
+                        // Dock into the vendor's undraw state for every app switch. The drawable
+                        // freeze above is safe because it keeps compositing the last home sample.
+                        return
+                    }
+                    if (DockRecentsMotion.homeTarget(command, sceneAction, scale)) {
+                        scheduleVisibleGlassRefresh(window)
+                    }
+                    updateOverview(window, overview, isSetTo, scale)
+                }
+            }
+        }
+
+        private fun scheduleVisibleGlassRefresh(window: Any) {
+            val wm = service ?: return
+            wm.getObjectFieldAs<Handler>(WM_HANDLER).postDelayed({
+                runCatching {
+                    synchronized(wm.getObjectFieldAs<Any>(WM_LOCK)) {
+                        synchronized(layers) {
+                            val layer = layers[window] ?: return@postDelayed
+                            if (stopped) return@postDelayed
+                            val nativeLatest = nativeMotionEndpoint.latest(layer.nativeUid, layer.nativePid)
+                                ?.takeUnless { it.scene() == DockNativeMotion.SCENE_AUTO_AIM }
+                            if (layer.overview || nativeLatest != null) return@postDelayed
+                            if (!layer.nativeApplied && window.callMethod("isVisible") == true) {
+                                layer.glass?.let { glassClient.resume(it) }
+                            }
+                        }
+                    }
+                }.onFailure { reportMotionError(it) }
+            }, 120)
+        }
+
+        private fun recordCommand(action: Any?, extras: Bundle?) {
+            if (commandSamples++ >= 100) return
+            @Suppress("DEPRECATION")
+            val value = extras?.get("scale_to")
+            glassClient.record("launcher wallpaper command=${(action as? String)?.take(80)} " +
+                "action=${extras?.getString("action")?.take(40)} " +
+                "scale=${(value as? Number)?.toDouble()} type=${value?.javaClass?.simpleName}")
+        }
+
+        private fun updateOverview(window: Any, overview: Boolean, immediate: Boolean, scale: Double) {
+            // A controller command can precede the first prepareSurfaces.
+            if (layers[window] == null) {
+                updateLayer(window)
+                requestTraversal() // Commit the new surface's parent/crop/visibility.
+            }
+            val layer = layers[window] ?: return
+            layer.overview = overview
+            val now = SystemClock.uptimeMillis()
+            layer.motionTime = now
+            val wasRunning = layer.motion.isRunning(now)
+            val targetChanged = layer.motion.setOverview(overview, now)
+            if (immediate) layer.motion.finish()
+            val nativeLatest = nativeMotionEndpoint.latest(layer.nativeUid, layer.nativePid)
+                ?.takeUnless { it.scene() == DockNativeMotion.SCENE_AUTO_AIM }
+            val validationNow = System.nanoTime()
+            if (overview && validationNow - layer.lastOverviewValidationNs > 80_000_000L) {
+                layer.lastOverviewValidationNs = validationNow
+                layer.overviewGeneration++
+                val alreadyObserved = nativeMotionEndpoint.sawOverviewSince(
+                    layer.nativeUid, layer.nativePid, validationNow - 100_000_000L)
+                scheduleNativeHookValidation(window, layer, layer.overviewGeneration,
+                    layer.nativeUid, layer.nativePid, validationNow, alreadyObserved)
+            }
+            if (nativeLatest != null) {
+                if (targetChanged || (immediate && wasRunning)
+                    || layer.nativeScene == 1
+                    || (layer.overview && layer.nativeScene == 0)) {
+                    scheduleAnimationFrame(true)
+                }
+                return
+            }
+            if (!targetChanged && !(immediate && wasRunning)) {
+                glassClient.record("motion overview command without target change overview=$overview immediate=$immediate scale=$scale")
+                if (overview) scheduleAnimationFrame() else requestTraversal()
+            } else {
+                layer.motionSamples = 0
+                layer.motionEndPending = true
+                glassClient.record("motion target overview=$overview immediate=$immediate scale=$scale liftDp=${DockRecentsMotion.LIFT_DP} curve=sceneSpring")
+                if (directMotionAvailable) scheduleAnimationFrame() else requestTraversal()
+            }
+        }
+
+        private fun scheduleNativeHookValidation(window: Any, expectedLayer: Layer,
+            generation: Long, expectedUid: Int, expectedPid: Int,
+            since: Long, alreadyObserved: Boolean) {
+            val wm = service ?: return
+            wm.getObjectFieldAs<Handler>(WM_HANDLER).postDelayed({
+                runCatching {
+                    synchronized(wm.getObjectFieldAs<Any>(WM_LOCK)) {
+                        synchronized(layers) {
+                            val layer = layers[window] ?: return@postDelayed
+                            if (stopped || layer !== expectedLayer
+                                || layer.overviewGeneration != generation
+                                || layer.nativeUid != expectedUid || layer.nativePid != expectedPid) {
+                                return@postDelayed
+                            }
+                            if (alreadyObserved || nativeMotionEndpoint.sawOverviewSince(
+                                    expectedUid, expectedPid, since)) {
+                                layer.nativeOverviewGeneration = generation
+                                return@postDelayed
+                            }
+                            nativeMotionEndpoint.requestHookRevalidation(
+                                expectedUid, expectedPid)
+                            glassClient.record(
+                                "native motion missing after overview target; requesting semantic revalidation")
+                        }
+                    }
+                }.onFailure { reportMotionError(it) }
+            }, 250)
+        }
+
+        private fun reportMotionError(error: Throwable) {
+            synchronized(layers) {
+                if (observed.add("recents-motion-error")) {
+                    glassClient.record("motion observer error=${error.javaClass.simpleName}: ${error.message?.take(160)}")
+                    XposedLog.w(TAG, LOG_TAG, "Dock recents signal unavailable; keeping background", error)
+                }
+            }
+        }
+    }
+
+    private inner class LayerUpdate {
+        /**
+         * Suspends the glass while the display is rotated. The launcher window frame cannot see
+         * that state - it stays portrait while the display rotates around it - so this reads the
+         * display itself; see [DockRotationPolicy].
+         */
+        private val rotation = DockRotationPolicy()
+        /** Display thread only. Resolved once; the default display never changes here. */
+        private var displayRef: Display? = null
+        /** Reported once, so a silent rotation reader cannot hide behind a quiet log. */
+        private var rotationReadReported = false
+        private var rotationReadFailed = false
+
+        fun isRotationSettling(): Boolean = rotation.isRotated() || rotation.isSettling(SystemClock.uptimeMillis())
+        fun isDisplayRotated(): Boolean = rotation.isRotated()
+
+        fun update(window: Any) {
+            // The admission controller owns retirement and its commit. A
+            // traversal that passed the earlier gate must not remove a layer
+            // ahead of that controller's acknowledged transaction.
+            if (HomeDockBackendOS4.INSTANCE.suppressed()) return
+            // Already re-read by prepareWindow (every launcher traversal) and by the 1 Hz sweep,
+            // so this is the live configuration rather than the value captured at hook init.
+            // Nothing below caches it across traversals: changing a parameter and re-laying the
+            // window always recomputes the bounds from the current values.
+            val config = settings
+            if (!config.enabled) { removeLayer(window); return }
+            val parent = window.callMethod("getSurfaceControl") ?: return
+            if (parent.callMethod(IS_VALID) != true) { removeLayer(window); return }
+            val frame = window.callMethod("getFrame") as Rect
+            val configuration = window.callMethod("getConfiguration") as Configuration
+            val bounds = DockWindowPolicy.layout(frame.width(), frame.height(), configuration.densityDpi / 160f,
+                config.height, config.margin, config.bottom, config.radius)
+            if (bounds == null) { removeLayer(window); return }
+            val layer = obtainLayer(window, parent, frame, bounds, config)
+            // The reveal scales about the layer's own centre, so the bounds have to be current.
+            layer.width = bounds.width()
+            layer.height = bounds.height()
+            layer.radius = bounds.radius()
+            // AUTO_AIM scales about the launcher's unlock pivot, which is expressed as a fraction
+            // of the launcher frame; the layer bounds share that space.
+            layer.parentWidth = frame.width()
+            layer.parentHeight = frame.height()
+            val dark = when (config.nightMode) {
+                1 -> false
+                2 -> true
+                else -> configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+            }
+            val windowVisible = window.callMethod("isVisible") == true
+            // The launcher hides its own dock while the minus-one screen is showing, and our
+            // panel would then be the only thing left floating over it. Everything downstream
+            // already keys off `visible` - the appearance transaction hides the effect layer,
+            // the glass refresh is paused and the frame loop stops - so folding the overlay into
+            // this one flag is what makes the hide (and the restore) automatic.
+            val overlayShowing = launcherOverlayVisible(service!!, SystemClock.uptimeMillis())
+            if (overlayShowing != layer.overlayHidden) {
+                layer.overlayHidden = overlayShowing
+                glassClient.record(
+                    if (overlayShowing) "dock glass hidden for launcher overlay (minus-one)"
+                    else "dock glass restored after launcher overlay")
+            }
+            // A retained portrait texture can accompany the launcher through its rotated return.
+            // Keep sampling paused until the portrait pose commits; an unpreserved source remains gated.
+            // The launcher frame stays portrait, so only display rotation is authoritative here.
+            refreshRotationGate()
+            // The rotation no longer gates visibility or rebuilds the host. Both were stopgaps
+            // from before the host could report its own sampling geometry: hiding the panel here
+            // left the launcher's dock icons without any background for the whole rotated return,
+            // and the epoch rebuild added a warm-up fallback after it. The host now refuses
+            // samples whose blur geometry still carries the rotated transform (geometryValid), so
+            // the compositor fallback covers exactly those frames and the glass returns the
+            // moment the geometry catches up - no hide, no rebuild, no timer.
+            refreshRotationGate()
+            bindNativeMotion(window, layer)
+            val editing = nativeMotionEndpoint.editing(layer.nativeUid, layer.nativePid)
+            val visible = windowVisible && !overlayShowing && !editing
+            val wasVisible = layer.lastVisible == true
+            if (!visible) {
+                layer.motion.finish()
+                layer.clearNativeSample()
+                layer.resetAutoAim()
+            } else if (!animationAvailable && !layer.nativeApplied) {
+                layer.motion.finish()
+            }
+            val glass = updateGlass(layer, config, bounds, dark, visible)
+            // A parameter edit creates a new host. A late departure command can cancel its
+            // first readiness loop AFTER the visibility return; no retained texture exists yet.
+            // Reopen once the existing return animation settles, not on a polling timer.
+            val resumeFirstReadiness = visible && glass?.readinessSuspended == true &&
+                !layer.overview && !layer.nativeApplied &&
+                !layer.motion.isRunning(SystemClock.uptimeMillis()) && !isDisplayRotated()
+            val resumeGlass = visible && glass != null &&
+                (layer.lastVisible == false || glass.retainedCapture || resumeFirstReadiness)
+            if (resumeFirstReadiness) glassClient.releaseDepartureHold(glass!!)
+            if (visible && layer.lastVisible == false && glass != null) glassClient.releaseDepartureHold(glass)
+            if (!visible && layer.lastVisible == true && glass != null) {
+                // A display rotation hides the launcher behind the foreground app. Freeze the
+                // capture while the Dock is invisible so the returning frame keeps the last home
+                // sample; otherwise the pass-blur texture is updated with the app's content and the
+                // first returning frame paints the wrong colours. Pausing is safe here precisely
+                // because the panel is not on screen (a paused capture is not drawn at all).
+                if (layerUpdate.isDisplayRotated()) glassClient.holdForDeparture(glass)
+                else glassClient.pauseRefresh(glass)
+            }
+            layer.lastVisible = visible
+            val appearance = Appearance(config, bounds, dark, visible, glass)
+            val now = SystemClock.uptimeMillis()
+
+            val x = bounds.x().toFloat()
+            val density = configuration.densityDpi / 160f
+            val geometryChanged = layer.x != x || layer.baseY != bounds.y() || layer.density != density
+            layer.baseY = bounds.y()
+            layer.density = density
+            layer.motionTime = now
+            val offset = motionOffset(layer, now)
+            val running = !layer.nativeApplied && layer.motion.isRunning(now)
+            // In direct mode, do not queue old animation positions in a later WMS traversal.
+            // WMS still initializes/repositions our layer when the actual layout changes.
+            val movingDirectly = directMotionAvailable && visible && (running ||
+                layer.reveal.isRunning() || layer.reveal.hasPendingPose() ||
+                layer.revealAlpha != 1f || !hasRestingContainer(layer))
+            val keepDirectPosition = movingDirectly && wasVisible && !geometryChanged
+            // A WMS sync transaction can be applied after a newer direct vsync transaction.
+            // Even the same curve sampled at different times then moves the surface backwards.
+            // Once visible, only the frame clock owns animation pose; traversal still owns
+            // first-show initialization, real geometry changes and the non-direct fallback.
+            val y = if (keepDirectPosition) layer.y
+                else bounds.y() + offset + layer.reveal.risePx(layer.density, now)
+            if (visible && (movingDirectly || running || layer.reveal.isRunning())) scheduleAnimationFrame()
+            val moved = layer.x != x || layer.y != y
+            if (!moved && layer.appearance == appearance.key && !resumeGlass) return
+            val transaction = window.callMethod("getSyncTransaction")!!
+            if (moved) {
+                // Move the common parent: glass, tint and fallback blur stay aligned. The size/key
+                // remains unchanged, so a frame of motion never recreates the glass host or texture.
+                // The reveal's pivot compensation rides along, otherwise a traversal landing
+                // mid-reveal would drop it and visibly shift the dock. The rest edge is the
+                // resting origin, not the lifted y: the compensation must not compensate itself.
+                val shiftX = revealShiftX(layer, layer.revealScaleX, x)
+                val shiftY = revealShiftY(layer, layer.revealScaleY, layer.baseY.toFloat())
+                // The slide is added at write time and never cached, so layer.x stays the
+                // resting position and the frame loop below cannot apply it twice.
+                transaction.callMethod(SET_POSITION, layer.effect,
+                    x + shiftX + layer.reveal.slidePx(layer.width.toFloat(), now),
+                    y + shiftY)
+                layer.x = x
+                layer.y = y
+                // TODO(twitch-diag): trace traversal writes right after an unlock.
+                if (revealDebugActive()) {
+                    glassClient.record("reveal dbg layout yOff=${y - layer.baseY} " +
+                        "rise=${layer.reveal.risePx(layer.density, now)} " +
+                        "revealScale=${layer.revealScaleX}x${layer.revealScaleY}")
+                }
+                recordMotion(layer, y, now, visible, "layout")
+            }
+            if (layer.appearance != appearance.key) {
+                applyAppearance(transaction, layer, appearance, keepDirectPosition)
+                layer.appearance = appearance.key
+            }
+            if (resumeGlass) {
+                glassClient.resume(glass!!, allowFallback = !materialSettleActive(),
+                    afterCommit = transaction as SurfaceControl.Transaction)
+            }
+        }
+
+        /**
+         * Read the display rotation and fold it into the rotation gate.
+         *
+         * @return true when the suspended state changed, so the caller must ask for a traversal.
+         * The gate cannot rely on launcher traversals alone: while an app owns a rotated display
+         * the launcher window is hidden behind it, WMS destroys its surface and never traverses
+         * it, so the one-second sweep is what keeps this state current at all.
+         */
+        fun refreshRotationGate(): Boolean {
+            val displayRotation = readDisplayRotation()
+            val rotated = if (displayRotation != null) displayRotation != Surface.ROTATION_0
+            else rotation.isRotated()
+            val now = SystemClock.uptimeMillis()
+            if (!rotation.update(rotated, now)) return false
+            glassClient.record(
+                if (rotated) "dock glass suspended while the display is rotated"
+                else "dock glass returning after rotation epoch=${rotation.getEpoch()} " +
+                    "settleMs=${rotation.settleRemainingMs(now)}")
+            if (!rotated) {
+                // Immediately resync glass on rotation return, don't wait for the next traversal.
+                // The traversal-based resume (via resumeGlass) only fires when lastVisible flips,
+                // which doesn't happen when the dock stays visible through the rotation. The host
+                // recomputes its blur geometry inside this resume, so the first returning frame is
+                // mapped through the portrait transform instead of the rotated one.
+                synchronized(layers) {
+                    for ((_, layer) in layers) {
+                        val glass = layer.glass ?: continue
+                        glassClient.resumeAfterRotation(glass)
+                    }
+                }
+                // Start capture now, then revisit presentation once portrait has settled.
+                service?.getObjectFieldAs<Handler>(WM_HANDLER)?.postDelayed(
+                    { requestTraversal() },
+                    rotation.settleRemainingMs(SystemClock.uptimeMillis()) + ROTATION_RESUME_MARGIN_MS)
+            } else {
+                // Freeze the capture as soon as the display rotates, while the launcher is still the
+                // visible window. Waiting for the Dock to hide means the compositor has already
+                // captured the foreground app, and that stale frame is exactly what the returning
+                // panel would paint. The freeze keeps the panel drawn, so this has no visual cost.
+                synchronized(layers) {
+                    for ((_, layer) in layers) {
+                        val glass = layer.glass ?: continue
+                        glassClient.holdForDeparture(glass)
+                    }
+                }
+            }
+            return true
+        }
+
+        /**
+         * The default display's current rotation, in [Surface.ROTATION_*] terms, or null when it
+         * cannot be resolved.
+         *
+         * <p>Neither substitute works on this ROM: the launcher window keeps its portrait frame
+         * while the display rotates around it, and `Configuration.orientation` flips back and
+         * forth while the display is still portrait. A null result makes the caller keep its last
+         * decision rather than resume sampling on a rotated screen.
+         */
+        private fun readDisplayRotation(): Int? {
+            if (rotationReadFailed) return null
+            val value = catchingRecoverableOr<Int?>(null) {
+                val display = displayRef ?: run {
+                    val context = service?.getObjectFieldAs<Context>("mContext")
+                        ?: error("WMS context unavailable")
+                    val manager = context.getSystemService(DisplayManager::class.java)
+                        ?: error("DisplayManager unavailable")
+                    val resolved = manager.getDisplay(Display.DEFAULT_DISPLAY)
+                        ?: error("default display unavailable")
+                    displayRef = resolved
+                    resolved
+                }
+                display.rotation
+            }
+            if (value == null) {
+                rotationReadFailed = true
+                glassClient.record("display rotation unavailable; keeping the last gate state")
+                return null
+            }
+            if (!rotationReadReported) {
+                rotationReadReported = true
+                glassClient.record("display rotation read=$value")
+            }
+            return value
+        }
+
+        private fun updateGlass(layer: Layer, config: Settings, bounds: DockWindowPolicy.Bounds,
+            dark: Boolean, visible: Boolean): DockGlassClient.Ticket? {
+            // Inside the wallpaper-swap settle window keep the existing ticket: releasing and
+            // rebuilding the glass while the keyguard and home wallpapers are swapping is the
+            // "samples two different wallpapers" flash. One rebuild happens after the window.
+            val settledDark = if (materialSettleActive() && layer.glass != null) layer.glass!!.dark else dark
+            val glassKey = "${bounds.width()}/${bounds.height()}/${bounds.radius()}/$settledDark"
+            // A rotation no longer forces a rebuild: the launcher frame stays portrait through the
+            // whole transition, so the host, its bounds and its material token are unchanged, and
+            // the vendor's stale blur geometry is covered by the host's geometryValid gate (the
+            // compositor fallback carries exactly the mis-mapped frames). Rebuilding here instead
+            // traded one wrong-looking state for two: a hidden panel during the rotated return and
+            // a warm-up fallback after it.
+            // A dead host has to be replaced by us: nothing else clears the reference, so without
+            // this the dock stays on the compositor fallback for the rest of the window's life
+            // after the renderer process dies (it is the module's own process, so a swipe-away or
+            // an out-of-memory kill is enough). The backoff keeps a crash-looping renderer from
+            // being restarted on every traversal.
+            val dead = layer.glass?.dead == true
+            if (dead && layer.glassDroppedAt == 0L) layer.glassDroppedAt = SystemClock.uptimeMillis()
+            if (dead && SystemClock.uptimeMillis() - layer.glassDroppedAt < GLASS_REBUILD_BACKOFF_MS) {
+                return layer.glass
+            }
+            if (!config.glass || dead || layer.glass?.key?.let { it != glassKey } == true) {
+                layer.glass?.let { glassClient.release(it) }
+                layer.glass = null
+                layer.glassDroppedAt = 0L
+            }
+            if (layer.glass != null && layer.glassRotationEpoch != rotation.getEpoch()) {
+                // The host survives the rotation; its sampling geometry is validated per probe.
+                layer.glassRotationEpoch = rotation.getEpoch()
+            }
+            // Cold starts and invalid sources still use the guarded warmup path. A paused,
+            // ready host survives rotation and supplies glass from the first returning frame.
+            if (config.glass && visible && layer.glass == null) {
+                val context = service!!.getObjectFieldAs<Context>("mContext")
+                layer.glass = glassClient.create(context, glassKey, bounds, settledDark)
+                layer.glassRotationEpoch = rotation.getEpoch()
+            }
+            return layer.glass
+        }
+
+        private fun obtainLayer(window: Any, parent: Any, frame: Rect, bounds: DockWindowPolicy.Bounds, config: Settings): Layer {
+            var layer = layers[window]
+            if (layer != null && (layer.parent !== parent || layer.effect.callMethod(IS_VALID) != true)) {
+                removeLayer(window)
+                layer = null
+            }
+            if (layer == null) {
+                val effect = Surfaces.buildLayer("HyperCeiler Dock blur", parent, false)
+                var tint: Any? = null
+                try { tint = Surfaces.buildLayer("HyperCeiler Dock tint", effect, true) }
+                finally { if (tint == null) Surfaces.destroySurface(effect) }
+                layer = Layer(parent, effect, tint)
+                layer.reveal.setStyle(settings.revealStyle)
+                val now = SystemClock.uptimeMillis()
+                if (DockUnlockReveal.acceptsPending(pendingRevealAt, now)) {
+                    layer.reveal.arm(pendingRevealAt)
+                    layer.reveal.startIfArmed(pendingRevealAt)
+                }
+                layers[window] = layer
+                val motionLayer = layer
+                // Resolve the two identities independently. They used to share one
+                // runCatching, so a failure while reading mClient.asBinder() also threw
+                // away a perfectly good mSession, leaving this window with nativeUid/Pid
+                // = -1 forever: no native sample, no real-time follow, and only a desktop
+                // restart (which builds a new WindowState and layer) could recover.
+                runCatching { motionLayer.motionSession = window.getObjectFieldAs<Any>("mSession") }
+                    .onFailure {
+                        motionLayer.motionSession = null
+                        glassClient.record("motion window identity unavailable=${it.javaClass.simpleName}")
+                    }
+                if (motionLayer.motionSession != null) {
+                    runCatching {
+                        motionLayer.motionClient = window.getObjectFieldAs<Any>("mClient")
+                            .callMethod("asBinder") as IBinder
+                        glassClient.record("motion window identity bound")
+                    }.onFailure {
+                        // The client binder is only an optional Session fallback; the native
+                        // binding needs mSession's uid/pid alone. Never discard the session.
+                        motionLayer.motionClient = null
+                        glassClient.record(
+                            "motion window identity bound session-only=${it.javaClass.simpleName}")
+                    }
+                }
+                XposedLog.i(TAG, LOG_TAG, "Dock surface created: frame=$frame, bounds=$bounds, blur=${config.blur}")
+                if (!config.blur && Color.alpha(config.color) == 0) {
+                    XposedLog.w(TAG, LOG_TAG, "Dock color is transparent; select a visible color or enable blur")
+                }
+            }
+            return layer
+        }
+
+        private fun applyAppearance(transaction: Any, layer: Layer, appearance: Appearance,
+            keepDirectPosition: Boolean) {
+            val (config, bounds, dark, visible, glass) = appearance
+            val glassSurface = appearance.surface
+            val glassReady = appearance.ready
+            layer.backgroundOpacity = config.opacity / 100f
+            transaction.callMethod("setAlpha", layer.effect, layer.revealAlpha * layer.backgroundOpacity)
+            transaction.callMethod(SET_LAYER, layer.effect, -1)
+            transaction.callMethod(SET_CROP, layer.effect, bounds.width(), bounds.height())
+            transaction.callMethod(SET_RADIUS, layer.effect, bounds.radius())
+            transaction.callMethod(SET_LAYER, layer.tint, 1)
+            transaction.callMethod(SET_CROP, layer.tint, bounds.width(), bounds.height())
+            transaction.callMethod(SET_RADIUS, layer.tint, bounds.radius())
+            if (glassSurface != null && glass?.dead == false) {
+                // Remote root attachment and retirement share one serial worker.
+                // WMS still controls the owned parent's visibility and motion.
+                glassClient.attach(glass, layer.effect, glassReady)
+                // Readiness controls opacity only. The capture root stays composited while
+                // warming up, and layer.effect still owns launcher/rotation visibility.
+                glassClient.setReady(glass, glassReady)
+            }
+            if (blurAvailable) {
+                runCatching { transaction.callMethod("setBackgroundBlurRadius", layer.effect,
+                    if (config.blur && !(glassReady && glass?.dead == false)) 120 else 0) }
+                    .onFailure {
+                        blurAvailable = false
+                        XposedLog.w(TAG, LOG_TAG, "Compositor blur unavailable; retaining color fallback", it)
+                    }
+            }
+            val color = when {
+                config.glass -> DockGlassPreset.fallbackColor(dark)
+                config.blur -> if (dark) 0x66505050 else 0x66FFFFFF
+                else -> config.color
+            }
+            transaction.callMethod("setColor", layer.tint,
+                floatArrayOf(Color.red(color) / 255f, Color.green(color) / 255f, Color.blue(color) / 255f))
+            transaction.callMethod("setAlpha", layer.tint,
+                if (glassReady && glass?.dead == false) 0f else Color.alpha(color) / 255f)
+            transaction.callMethod("show", layer.tint)
+            transaction.callMethod(if (visible) "show" else "hide", layer.effect)
+            // The layer can become visible before the reveal's first animation frame runs. Pose it
+            // inside this very transaction, otherwise the dock is drawn once at its resting size
+            // and only then flies in - the "shows first, animates after" artefact.
+            // Material changes must not enqueue an old animation pose behind a newer frame.
+            if (!keepDirectPosition) {
+                if (layer.reveal.isRunning()) {
+                    // The base crop/radius above were just rewritten, so re-submit the current
+                    // morph even when its normalized values match the cached previous frame.
+                    applyRevealPose(transaction, layer, SystemClock.uptimeMillis(), true)
+                } else if (layer.reveal.hasPendingPose() ||
+                    layer.revealAlpha != 1f || !hasRestingContainer(layer)) {
+                    restoreRestingTransform(transaction, layer)
+                }
+            }
+            val appliedGlass = glassReady && glass?.dead == false
+            if (config.glass && layer.lastGlassReady != appliedGlass) {
+                glassClient.record("glass applied native=$appliedGlass fallbackBlur=${if (appliedGlass) 0 else 120} visible=$visible")
+                layer.lastGlassReady = appliedGlass
+            }
+            // Use WMS's transaction, so visibility/position changes commit with the parent window.
+        }
+    }
+
+    private val layerUpdate = LayerUpdate()
+    private fun updateLayer(window: Any) {
         // A traversal means the launcher is being laid out, so the sweep's idle backoff is over.
         resetSweepCadence()
         layerUpdate.update(window)
@@ -441,7 +1399,7 @@ class HomeDockWindow : BaseHook() {
      * <p>Registered once, from the first launcher window. The callback runs on WMS's own handler
      * and only re-reads the rotation, so a burst of display changes costs one integer comparison.
      */
-    internal fun registerDisplayListener() {
+    private fun registerDisplayListener() {
         if (!displayListenerRegistered.compareAndSet(false, true)) return
         val context = runCatching { service?.getObjectFieldAs<Context>("mContext") }.getOrNull() ?: return
         runCatching {
@@ -452,9 +1410,8 @@ class HomeDockWindow : BaseHook() {
                 override fun onDisplayAdded(displayId: Int) = onDisplayChanged(displayId)
                 override fun onDisplayRemoved(displayId: Int) = Unit
                 override fun onDisplayChanged(displayId: Int) {
-                    if (displayId == Display.DEFAULT_DISPLAY && layerUpdate.refreshRotationGate()) {
-                        requestTraversal()
-                    }
+                    if (displayId != Display.DEFAULT_DISPLAY) return
+                    if (layerUpdate.refreshRotationGate()) requestTraversal()
                 }
             }, handler)
             glassClient.record("display listener registered")
@@ -463,7 +1420,53 @@ class HomeDockWindow : BaseHook() {
         }
     }
 
-    internal fun removeLayer(window: Any) {
+    private val backendController = object : HomeDockBackendOS4.Legacy {
+        override fun retire(window: Any, committed: java.util.function.Consumer<Boolean>) {
+            val wm = window.getObjectFieldAs<Any>("mWmService")
+            val handler = wm.getObjectFieldAs<Handler>(WM_HANDLER)
+            if (!handler.post {
+                runCatching {
+                    synchronized(wm.getObjectFieldAs<Any>(WM_LOCK)) {
+                        synchronized(layers) {
+                            service = wm
+                            recentsStatusBar.bind(window, wm)
+                            cancelScheduledFrame()
+                            val retired = layers.values.toList()
+                            retired.forEach { it.glass?.let(glassClient::release) }
+                            if (retired.isEmpty()) {
+                                committed.accept(true)
+                            } else {
+                                SurfaceControl.Transaction().use { transaction ->
+                                    retired.forEach { layer ->
+                                        val tint = layer.tint as SurfaceControl
+                                        val effect = layer.effect as SurfaceControl
+                                        transaction.setVisibility(tint, false)
+                                        transaction.reparent(tint, null)
+                                        transaction.setVisibility(effect, false)
+                                        transaction.reparent(effect, null)
+                                    }
+                                    transaction.addTransactionCommittedListener({ it.run() }) { committed.accept(true) }
+                                    transaction.apply()
+                                }
+                                layers.clear()
+                                retired.forEach { layer ->
+                                    (layer.tint as SurfaceControl).release()
+                                    (layer.effect as SurfaceControl).release()
+                                }
+                            }
+                        }
+                    }
+                }.onFailure { error ->
+                    glassClient.record("native admission retirement failed=${error.javaClass.simpleName}")
+                    committed.accept(false)
+                }
+            }) committed.accept(false)
+        }
+
+        override fun resume(window: Any) { requestTraversal() }
+    }
+
+    private fun removeLayer(window: Any) {
         val layer = layers.remove(window) ?: return
         resetSweepCadence()
         layer.glass?.let { glassClient.release(it) }
@@ -617,6 +1620,7 @@ class HomeDockWindow : BaseHook() {
      * to the caller. A ROM without the Rect crop overload falls back to folding the crop fraction
      * into the matrix; layout is never requested from an animation frame.
      */
+    private data class AppliedContainer(val scaleX: Float, val scaleY: Float)
 
     private fun applyRevealContainer(transaction: Any, layer: Layer,
         pose: DockUnlockReveal.ContainerPose, force: Boolean = false): AppliedContainer {
@@ -676,7 +1680,7 @@ class HomeDockWindow : BaseHook() {
         layer.revealCornerProgress = pose.cornerProgress
     }
 
-    internal fun hasRestingContainer(layer: Layer): Boolean =
+    private fun hasRestingContainer(layer: Layer): Boolean =
         layer.revealScaleX == 1f && layer.revealScaleY == 1f &&
             layer.revealCropWidth == 1f && layer.revealCropHeight == 1f &&
             layer.revealCornerProgress == 1f
@@ -716,13 +1720,13 @@ class HomeDockWindow : BaseHook() {
      * edge ({@code layer.x} / {@code layer.baseY}), never the current already-lifted position:
      * feeding the follow lift into its own compensation is what overshot on the earlier attempt.
      */
-    internal fun revealShiftX(layer: Layer, scaleX: Float, restX: Float): Float {
+    private fun revealShiftX(layer: Layer, scaleX: Float, restX: Float): Float {
         val pivot = launcherPivotX(layer)
         if (pivot != null) return (pivot - restX) * (1f - scaleX)
         return DockNativeMotion.centerShift(layer.width.toFloat(), scaleX)
     }
 
-    internal fun revealShiftY(layer: Layer, scaleY: Float, restY: Float): Float {
+    private fun revealShiftY(layer: Layer, scaleY: Float, restY: Float): Float {
         val pivot = launcherPivotY(layer)
         if (pivot != null) return (pivot - restY) * (1f - scaleY)
         return DockNativeMotion.centerShift(layer.height.toFloat(), scaleY)
@@ -761,7 +1765,7 @@ class HomeDockWindow : BaseHook() {
     }
 
     /** Undo every trace of a reveal so a cancelled or superseded one cannot leave a residue. */
-    internal fun restoreRestingTransform(transaction: Any, layer: Layer) {
+    private fun restoreRestingTransform(transaction: Any, layer: Layer) {
         val now = SystemClock.uptimeMillis()
         layer.motionTime = now
         motionOffset(layer, now)
@@ -770,7 +1774,7 @@ class HomeDockWindow : BaseHook() {
         val identity = DockUnlockReveal.ContainerPose.identity()
         val applied = applyRevealContainer(transaction, layer, identity, true)
         rememberContainer(layer, identity, applied)
-        transaction.callMethod("setAlpha", layer.effect, 1f)
+        transaction.callMethod("setAlpha", layer.effect, layer.backgroundOpacity)
         layer.revealAlpha = 1f
         layer.revealSlide = 0f
         layer.resetAutoAim()
@@ -836,13 +1840,13 @@ class HomeDockWindow : BaseHook() {
      * guarantees the dock is never drawn at its resting size: the pose travels in the same
      * transaction that shows the layer.
      */
-    internal fun applyRevealPose(transaction: Any, layer: Layer, now: Long, force: Boolean = false) {
+    private fun applyRevealPose(transaction: Any, layer: Layer, now: Long, force: Boolean = false) {
         layer.motionTime = now
         val motionY = motionOffset(layer, now)
         val pose = revealContainerPose(layer, now)
         val alpha = layer.reveal.alpha(now)
         val applied = applyRevealContainer(transaction, layer, pose, force)
-        transaction.callMethod("setAlpha", layer.effect, alpha)
+        transaction.callMethod("setAlpha", layer.effect, alpha * layer.backgroundOpacity)
         if (layer.baseY > 0 && layer.x.isFinite()) {
             val restY = layer.baseY + motionY + layer.reveal.risePx(layer.density, now)
             // Compensate about the resting origin, never the current lifted edge.
@@ -922,7 +1926,7 @@ class HomeDockWindow : BaseHook() {
         }
     }
 
-    internal fun requestTraversal() {
+    private fun requestTraversal() {
         val wm = service ?: return
         val handler = wm.getObjectFieldAs<Handler>(WM_HANDLER)
         handler.post {
@@ -934,7 +1938,7 @@ class HomeDockWindow : BaseHook() {
         }
     }
 
-    internal fun recordMotion(layer: Layer, y: Float, now: Long, visible: Boolean, source: String) {
+    private fun recordMotion(layer: Layer, y: Float, now: Long, visible: Boolean, source: String) {
         val running = if (layer.nativeApplied) {
             val progress = layer.nativeMotion.progress()
             progress > 0.001f && kotlin.math.abs(progress - 1f) > 0.001f
@@ -1000,7 +2004,7 @@ class HomeDockWindow : BaseHook() {
                             } else AppliedContainer(layer.revealScaleX, layer.revealScaleY)
                             frame.appliedScaleX = applied.scaleX
                             frame.appliedScaleY = applied.scaleY
-                            if (alpha != layer.revealAlpha) transaction.callMethod("setAlpha", layer.effect, alpha)
+                            if (alpha != layer.revealAlpha) transaction.callMethod("setAlpha", layer.effect, alpha * layer.backgroundOpacity)
                             // The position always carries the pivot compensation, which is zero
                             // once scale reaches 1. Compensate about the resting origin so a
                             // lift is not folded back into its own compensation.
@@ -1037,6 +2041,15 @@ class HomeDockWindow : BaseHook() {
                     }
                     directRecoveryDelay = 100L
                     if (needsFrame) scheduleAnimationFrame()
+                    else if (layers.any { (window, layer) ->
+                            layer.lastVisible == true && !layer.overview && !layer.overlayHidden &&
+                                layer.glass?.readinessSuspended == true &&
+                                window.callMethod("isVisible") == true
+                        }) {
+                        // The terminal pose has committed. One traversal reopens a cancelled
+                        // first readiness loop; resume clears the latch before posting IPC.
+                        requestTraversal()
+                    }
                 }
             }
         }.onFailure {
@@ -1054,7 +2067,7 @@ class HomeDockWindow : BaseHook() {
         }
     }
 
-    internal fun bindNativeMotion(window: Any, layer: Layer) {
+    private fun bindNativeMotion(window: Any, layer: Layer) {
         // Bind the Binder identity eagerly so early samples are never lost.
         // The native transport starts sending as soon as hooks are installed,
         // which may precede the first prepareSurfaces where the window is visible.
@@ -1115,13 +2128,14 @@ class HomeDockWindow : BaseHook() {
      * "edited the height, nothing happened until the window was recreated" into at worst one
      * second of delay.
      */
-    internal fun scheduleNativeBindSweep() {
+    private fun scheduleNativeBindSweep() {
+        if (HomeDockBackendOS4.INSTANCE.suppressed()) return
         val wm = service ?: return
         if (stopped || !nativeBindSweepScheduled.compareAndSet(false, true)) return
         val handler = wm.getObjectFieldAs<Handler>(WM_HANDLER)
         handler.postDelayed({
             nativeBindSweepScheduled.set(false)
-            if (stopped) return@postDelayed
+            if (stopped || HomeDockBackendOS4.INSTANCE.suppressed()) return@postDelayed
             var keepGoing = false
             runCatching {
                 // A covered launcher is as idle as a sleeping panel: neither the native identity
@@ -1190,7 +2204,7 @@ class HomeDockWindow : BaseHook() {
     // The effect is a child of the launcher window and already inherits its upward motion.
     // The earlier extra -20dp lift visibly moved the background above the icons in a phone
     // recording. Only the measured progress-linked centre correction remains, shared with fallback.
-    internal fun motionOffset(layer: Layer, now: Long): Float {
+    private fun motionOffset(layer: Layer, now: Long): Float {
         val sample = nativeMotionEndpoint.latest(layer.nativeUid, layer.nativePid)
         if (sample?.scene() == DockNativeMotion.SCENE_AUTO_AIM) {
             // Scene 3 is a size truth signal, not the recents hotseat scale. Keeping it out of
@@ -1246,7 +2260,7 @@ class HomeDockWindow : BaseHook() {
      * Whether the launcher's overlay window - the minus-one screen - is currently visible.
      *
      * <p>Read straight from WMS's window map, on the display thread and under the same global
-     * lock as every other traversal write. This is deliberately the only launcher state we read:
+     * lock as every other traversal write. This is the Java-visible overlay state; editing arrives on the separate native scalar lane:
      * OS4's launcher is a Flutter application with no dex at all, so edit mode and the pages
      * themselves live in Dart and no Java hook can reach them, while the overlay is a real
      * WindowState that WMS owns.
@@ -1255,7 +2269,7 @@ class HomeDockWindow : BaseHook() {
      * most every [OVERLAY_SCAN_MS]: the overlay survives page changes, but a launcher restart
      * replaces the WindowState and the stale one would never report visible again.
      */
-    internal fun launcherOverlayVisible(wm: Any, now: Long): Boolean {
+    private fun launcherOverlayVisible(wm: Any, now: Long): Boolean {
         val cached = overlayWindow
         if (cached != null) {
             val visible = runCatching { cached.callMethod("isVisible") as Boolean }.getOrNull()
@@ -1318,7 +2332,7 @@ class HomeDockWindow : BaseHook() {
         service?.getObjectFieldAs<Handler>(WM_HANDLER)
     }.getOrNull()
 
-    internal fun scheduleAnimationFrame(urgent: Boolean = false) {
+    private fun scheduleAnimationFrame(urgent: Boolean = false) {
         if (stopped || !directMotionAvailable) return
         val handler = wmHandler() ?: return
         val epoch = frameEpoch.incrementAndGet()
@@ -1428,7 +2442,7 @@ class HomeDockWindow : BaseHook() {
      * Dock a few chances inside a short window instead, and keep the failure visible in logcat so
      * the next report names the exception.
      */
-    internal fun notePrepareFailure(error: Throwable) {
+    private fun notePrepareFailure(error: Throwable) {
         val now = SystemClock.uptimeMillis()
         if (prepareFailureWindowAt == 0L || now - prepareFailureWindowAt > PREPARE_FAILURE_WINDOW_MS) {
             prepareFailureWindowAt = now
@@ -1451,7 +2465,6 @@ class HomeDockWindow : BaseHook() {
             glassClient.record("hook disabled error=${error.javaClass.simpleName}: ${error.message?.take(160)}")
             layers.keys.toList().forEach { removeLayer(it) }
             glassClient.close()
-            processGuard.close()
             XposedLog.e(TAG, LOG_TAG, "WMS dock disabled after an error; system windows left unchanged", error)
         }
     }
