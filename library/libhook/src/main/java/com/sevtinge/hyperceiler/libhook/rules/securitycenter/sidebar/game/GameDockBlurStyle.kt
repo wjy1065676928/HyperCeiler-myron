@@ -140,7 +140,7 @@ object GameDockBlurStyle {
             val orig = args.getOrNull(0) as? Int ?: return@hookSetter null
             if (orig != NATIVE_RADIUS_PX) return@hookSetter null
             val px = dpToPx(v, OFFICIAL_RADIUS_DP)
-            Log.i(TAG, "radius $orig -> $px id=${idName(v)}")
+            Log.i(TAG, "radius $orig -> $px id=${idName(v)} cls=${v.javaClass.simpleName}")
             arrayOf<Any?>(px)
         }
 

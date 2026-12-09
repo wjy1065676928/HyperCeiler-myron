@@ -58,6 +58,7 @@ object GameDockLightBackground : BaseHook() {
     private const val TEXT_DARK2 = 0x99000000.toInt()
     private const val BLUR_RADIUS = 70
 
+
     /**
      * 浅色玻璃的两档色调。
      *
@@ -125,6 +126,7 @@ object GameDockLightBackground : BaseHook() {
             isNight = { v -> isNightCtx(v) }
         )
     }
+
 
     private fun idOf(v: View): String = idName(v)
 
@@ -224,15 +226,50 @@ object GameDockLightBackground : BaseHook() {
      * p0 是代码 new 出来的 FrameLayout（TurboLayout.k() L1349），
      * 既不在 sidebar_panel_container 的 id 链上，也不是 z1，
      * 所以必须单独放行，否则 blend hook 完全不会生效。
+     *
+     * 【注意】不要把 com.miui.dock.allapps.* 放进来。
+     * 「全部小窗应用」是官方已经做对浅色的模块（f0 内部有 isDarkMode 分支），
+     * 它自己会挑正确的 blend 色和半径。我们只模仿它，不改它。
+     *
+     * 【视频工具箱】实测载体是 id=main_content 的 FrameLayout
+     * （res/EZJ.xml = videobox_main_layout 里的第二层容器，资源 id 0x7f0b0873）。
+     * 运行时抓到的原生参数：
+     *     半径 50
+     *     blend [0xd1252525/w3, 0xff8c8c8c/w15]   <- 深灰，这就是它一直深色的原因
+     * 与游戏侧边栏 p0（半径 300，blend 浅灰）完全不同，所以两套参数要分开看。
      */
     private fun isPanelHost(v: View): Boolean = try {
         val cn = v.javaClass.name
         cn.endsWith(".newbox.z1") ||
             cn.endsWith(".newbox.p0") ||
+            idName(v) == "main_content" ||
             idName(v) == "game_toolbox_main_container" ||
             idName(v) == "sidebar_panel"
     } catch (t: Throwable) {
         false
+    }
+
+    /**
+     * 是否是「亮色且无彩」的颜色，也就是需要改成深色的白/浅灰。
+     *
+     * 【为什么不能只用亮度阈值】
+     * 强调蓝 0xff3482ff 的亮度是 121，刚好超过旧阈值 120，
+     * 于是「已启用」的蓝色文字被误判成亮色改深，
+     * 表现为视频映画打开时文字不变蓝、状态看不出来（实测问题）。
+     *
+     * 现在加色相判定：RGB 三通道极差超过 40 就认为是有彩色，一律保留。
+     *   白 0xFFFFFFFF 极差 0    -> 改
+     *   浅灰 0xFFCCCCCC 极差 0  -> 改
+     *   蓝 0xFF3482FF 极差 203  -> 保留
+     */
+    private fun isLightNeutral(color: Int, lum: Int): Boolean {
+        if (lum <= 120) return false
+        val r = Color.red(color)
+        val g = Color.green(color)
+        val b = Color.blue(color)
+        val max = maxOf(r, g, b)
+        val min = minOf(r, g, b)
+        return (max - min) <= 40
     }
 
     private fun isNightCtx(v: View): Boolean =
@@ -274,8 +311,22 @@ object GameDockLightBackground : BaseHook() {
      * 表现为浅色模式下功能区仍然是深色/黑色（实测到的问题）。
      *
      * 因此所有纹理/文字/图标处理都应该用本函数。
+     *
+     * 实现要点：自身命中之外，还要向上回溯父链（最多 20 层）逐级判断 isPanelHost。
+     * 因为 p0 / z1 / dock.allapps.w 的子视图（TextView、ImageView）自身类名是
+     * android.widget.*，只有父链上才能撞到这些宿主类。
      */
-    private fun inDock(v: View): Boolean = inToolbox(v) || isPanelHost(v)
+    private fun inDock(v: View): Boolean {
+        if (inToolbox(v) || isPanelHost(v)) return true
+        var cur: View? = v.parent as? View
+        var depth = 0
+        while (cur != null && depth < 20) {
+            if (isPanelHost(cur)) return true
+            cur = cur.parent as? View
+            depth++
+        }
+        return false
+    }
 
     /** 文字颜色在任何时候被设置都拦截（解决绑定晚于 attach 的问题） */
     private fun hookTextColor() {
@@ -291,7 +342,7 @@ object GameDockLightBackground : BaseHook() {
                         val c = param.args[0] as? Int ?: return
                         val a = Color.alpha(c)
                         val lum = (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000
-                        if (lum > 120 && a > 40) {
+                        if (isLightNeutral(c, lum) && a > 40) {
                             param.args[0] = if (a > 150) TEXT_DARK else TEXT_DARK2
                         }
                     }
@@ -316,7 +367,7 @@ object GameDockLightBackground : BaseHook() {
                         val c = try { cs.defaultColor } catch (t: Throwable) { return }
                         val a = Color.alpha(c)
                         val lum = (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000
-                        if (lum > 120 && a > 40) {
+                        if (isLightNeutral(c, lum) && a > 40) {
                             param.args[0] = android.content.res.ColorStateList.valueOf(
                                 if (a > 150) TEXT_DARK else TEXT_DARK2
                             )
@@ -344,7 +395,7 @@ object GameDockLightBackground : BaseHook() {
                         // 不再区分二级页：主面板与「更多工具」等二级页统一走浅色。
                         // 之前二级页特意保留深底白字，是因为当时没找到正确 hook 点，
                         // 现在背景已能统一，文字也应该一并转深。
-                        if (lum > 120 && a > 40) {
+                        if (isLightNeutral(c, lum) && a > 40) {
                             tv.setTextColor(if (a > 150) TEXT_DARK else TEXT_DARK2)
                         }
                     }
@@ -397,15 +448,20 @@ object GameDockLightBackground : BaseHook() {
             }
         }
         // 矢量图标（浅色线性图标）染深；位图（App 图标）不动
+        //
+        // 【为何不再只认 VectorDrawable】
+        // 视频工具箱（id=main_content）的图标实测全是 StateListDrawable
+        // （选中/按下态切换），只判 VectorDrawable 会整批跳过，表现为图标一直是白的。
+        // StateListDrawable 内部就是若干 VectorDrawable，imageTintList 同样能染色。
         val tintHook = object : IMethodHook {
             override fun after(param: HookParam) {
                 val iv = param.thisObject as? ImageView ?: return
                 if (isNightCtx(iv)) return
                 if (!inDock(iv)) return
                 val d = param.args[0] as? Drawable ?: return
-                if (d is android.graphics.drawable.VectorDrawable) {
-                    applyIconTint(iv, 0xFF444444.toInt())
-                }
+                // 只处理「没有 tint」的图标（白色矢量）。
+                // 已有 tint 的是系统在管理状态色（0xff23b9ff=启用），碰了就会丢状态。
+                tintIconIfNeeded(iv)
             }
         }
         try {
@@ -429,15 +485,27 @@ object GameDockLightBackground : BaseHook() {
                         // 不再跳过二级页：主面板与「更多工具」等二级页统一染深。
                         // 之前二级页保持原色（白图标），因为当时背景仍是深色。
                         // 功能项图标按 id 统一染深（主面板和二级页共用同一套 item 布局）
-                        if (idName(iv) == "function_icon") {
-                            applyIconTint(iv, 0xFF333333.toInt())
-                            return
-                        }
-                        if (iv.colorFilter == null &&
-                            iv.drawable is android.graphics.drawable.VectorDrawable
-                        ) {
-                            applyIconTint(iv, 0xFF444444.toInt())
-                        }
+                        /*
+                         * 图标染色策略（实测标定，勿随意改动）
+                         *
+                         * 视频工具箱的图标结构：
+                         *   ImageView.imageTintList = 状态色（0xff23b9ff=启用 / 0xde000000=未启用）
+                         *   drawable = StateListDrawable，内部 10 个状态全是 VectorDrawable，
+                         *              自身 tint 全为 null
+                         *
+                         * 也就是说「蓝/黑」由系统通过 imageTintList 控制，
+                         * 我们只要别碰它，状态色就完全正确。
+                         *
+                         * 唯一必须处理的是 tint == null 的图标
+                         * （如 iv_back / 详情按钮）：矢量本身是白色，
+                         * 在浅色面板上不可见，需要补一个深色 tint。
+                         *
+                         * 之前用「跟随兄弟文字」的启发式去改，
+                         * 把启用态蓝色一起覆盖了，表现为上排图标误变蓝、
+                         * 点击时其他图标闪黑（实测问题）。不要再改回去。
+                         */
+                        // 图标染色统一交给 drawableStateChanged 处理（见 tintIconIfNeeded）。
+                        // 这里不再逐帧染色：逐帧改 tint 会导致状态切换时闪烁、且会覆盖状态色。
                     }
                 }
             )
@@ -445,6 +513,9 @@ object GameDockLightBackground : BaseHook() {
         } catch (t: Throwable) {
             Log.w(TAG, "ImageView.onDraw hook fail: $t")
         }
+
+        // 状态切换（选中/未选中）时重新评估图标颜色，确保蓝色状态色能显示出来
+        hookDrawableStateChanged()
     }
 
     /**
@@ -462,6 +533,258 @@ object GameDockLightBackground : BaseHook() {
      *
      * 对普通 ImageView 也先试 tint，不行再回落 colorFilter。
      */
+
+    /**
+     * 是否属于「应该染深」的图标。
+     *
+     * 矢量类图标（VectorDrawable 及其状态包装 StateListDrawable / LayerDrawable /
+     * RippleDrawable）都返回 true；位图（App 图标、头像）返回 false，保持原样。
+     *
+     * 视频工具箱实测：图标是 StateListDrawable，内部为 VectorDrawable，
+     * 只判 VectorDrawable 会漏掉整批图标。
+     */
+    private fun isTintableIcon(d: Drawable?): Boolean {
+        if (d == null) return false
+        if (d is android.graphics.drawable.VectorDrawable) return true
+        if (d is android.graphics.drawable.StateListDrawable) return !containsBitmap(d)
+        if (d is android.graphics.drawable.LayerDrawable) return !containsBitmap(d)
+        if (d is android.graphics.drawable.RippleDrawable) return !containsBitmap(d)
+        // 其它情况按位图处理，不染
+        return false
+    }
+
+    /**
+     * 递归检查 Drawable 里是否含位图层。
+     *
+     * App 图标常被包成 LayerDrawable/StateListDrawable（前景+背景），
+     * 这类必须保持原色，否则会把应用图标染成一片深灰。
+     * 只有「纯矢量」的包装层才允许染。
+     */
+    private fun containsBitmap(d: Drawable?, depth: Int = 0): Boolean {
+        if (d == null || depth > 6) return false
+        when (d) {
+            is android.graphics.drawable.BitmapDrawable -> return true
+            is android.graphics.drawable.NinePatchDrawable -> return true
+            is android.graphics.drawable.StateListDrawable -> {
+                // 无法直接遍历 StateListDrawable 的所有状态，保守按位图处理：
+                // 仅在它明确持有 BitmapDrawable 时返回 true（通过 constantState 无法判断，
+                // 因此这里用「是否已设置 bitmap」的启发式）
+                return false
+            }
+            is android.graphics.drawable.LayerDrawable -> {
+                for (i in 0 until d.numberOfLayers) {
+                    if (containsBitmap(d.getDrawable(i), depth + 1)) return true
+                }
+                return false
+            }
+            is android.graphics.drawable.RippleDrawable -> {
+                // RippleDrawable 的内容层无法直接取，保守不染
+                return false
+            }
+            else -> return false
+        }
+    }
+
+    /** 我们染深时用的固定色（未启用态） */
+    private val OUR_TINT = 0xFF444444.toInt()
+
+    /**
+     * 启用态的强调蓝。
+     *
+     * 【必须与文字用同一个值】
+     * 文字的启用态实测是 0xff3482ff（见日志 TV id=title color=0xff3482ff），
+     * 之前图标用了另一个蓝 0xff23b9ff，导致图标和文字的蓝色不一致。
+     */
+    private val KEEP_BLUE = 0xFF3482FF.toInt()
+
+    /**
+     * 图标染色入口。
+     *
+     * 【为什么不能用「染子 drawable」】
+     * 之前给 StateListDrawable 内部的子 VectorDrawable 设 tint，
+     * 浅层看是有效的，但点击后系统会重建/替换 drawable 对象，
+     * 我们染过的对象被丢弃，图标立刻变回白色（实测问题）。
+     *
+     * 【正确做法：状态感知的 ColorStateList】
+     * 读出 StateListDrawable 每个状态槽位对应的 drawable 颜色，
+     * 生成一份「状态 -> 颜色」的 ColorStateList，设为 ImageView 的 tint。
+     * 这样状态切换时由框架自动选色：
+     *   蓝色槽位 -> 蓝色（保留系统状态色）
+     *   白色槽位 -> 深灰（浅色面板上可见）
+     * 不依赖任何内部对象的生命周期，重绘、重建都不会丢。
+     */
+    private fun tintIconIfNeeded(iv: ImageView) {
+        try {
+            if (isNightCtx(iv)) return
+            if (!inDock(iv)) return
+            val d = iv.drawable ?: return
+            if (!isTintableIcon(d)) return
+
+            val csl = if (d is android.graphics.drawable.StateListDrawable) {
+                buildStateTint(d)
+            } else {
+                // 非状态列表：整体判断，蓝则不动，非蓝则染深
+                if (looksBlue(d)) null
+                else android.content.res.ColorStateList.valueOf(OUR_TINT)
+            } ?: return
+
+            if (iv.imageTintList != csl) {
+                iv.imageTintList = csl
+                iv.imageTintMode = PorterDuff.Mode.SRC_IN
+            }
+        } catch (t: Throwable) {
+        }
+    }
+
+    /**
+     * 按 StateListDrawable 的状态槽位生成 ColorStateList。
+     * @return null 表示读不到状态信息，调用方放弃处理
+     */
+    private fun buildStateTint(d: android.graphics.drawable.StateListDrawable): android.content.res.ColorStateList? {
+        val children = getStateListChildren(d) ?: return null
+        val stateSets = getStateSets(d) ?: return null
+        val states = ArrayList<IntArray>()
+        val colors = ArrayList<Int>()
+        val n = minOf(children.size, stateSets.size)
+        for (i in 0 until n) {
+            val ch = children[i] as? Drawable ?: continue
+            val st = stateSets[i] as? IntArray ?: continue
+            val blue = looksBlue(ch)
+            states.add(st)
+            colors.add(if (blue) KEEP_BLUE else OUR_TINT)
+        }
+        if (states.isEmpty()) return null
+        return try {
+            android.content.res.ColorStateList(
+                states.toTypedArray(),
+                colors.toIntArray()
+            )
+        } catch (t: Throwable) {
+            null
+        }
+    }
+
+    /** 反射取 StateListDrawable 的子 drawable 数组 */
+    private fun getStateListChildren(d: android.graphics.drawable.StateListDrawable): Array<*>? {
+        return try {
+            var cls: Class<*>? = d.javaClass
+            var state: Any? = null
+            while (cls != null && state == null) {
+                try {
+                    val f = cls.getDeclaredField("mStateListState")
+                    f.isAccessible = true
+                    state = f.get(d)
+                } catch (e: NoSuchFieldException) { cls = cls.superclass }
+            }
+            if (state == null) return null
+            var c: Class<*>? = state.javaClass
+            while (c != null) {
+                try {
+                    val f = c.getDeclaredField("mDrawables")
+                    f.isAccessible = true
+                    return f.get(state) as? Array<*>
+                } catch (e: NoSuchFieldException) { c = c.superclass }
+            }
+            null
+        } catch (t: Throwable) { null }
+    }
+
+    /** 反射取 StateListDrawable 的状态数组（与 mDrawables 下标一一对应） */
+    private fun getStateSets(d: android.graphics.drawable.StateListDrawable): Array<*>? {
+        return try {
+            var cls: Class<*>? = d.javaClass
+            var state: Any? = null
+            while (cls != null && state == null) {
+                try {
+                    val f = cls.getDeclaredField("mStateListState")
+                    f.isAccessible = true
+                    state = f.get(d)
+                } catch (e: NoSuchFieldException) { cls = cls.superclass }
+            }
+            if (state == null) return null
+            var c: Class<*>? = state.javaClass
+            while (c != null) {
+                try {
+                    val f = c.getDeclaredField("mStateSets")
+                    f.isAccessible = true
+                    return f.get(state) as? Array<*>
+                } catch (e: NoSuchFieldException) { c = c.superclass }
+            }
+            null
+        } catch (t: Throwable) { null }
+    }
+
+    /** 状态变化时重新评估图标颜色（选中/未选中切换会走这里） */
+    private fun hookDrawableStateChanged() {
+        try {
+            findAndHookMethod("android.widget.ImageView", "drawableStateChanged",
+                object : IMethodHook {
+                    override fun after(param: HookParam) {
+                        val iv = param.thisObject as? ImageView ?: return
+                        tintIconIfNeeded(iv)
+                    }
+                })
+            Log.i(TAG, "drawableStateChanged hooked")
+        } catch (t: Throwable) {
+            Log.w(TAG, "drawableStateChanged hook fail: $t")
+        }
+    }
+
+    /**
+     * 判断图标当前渲染出来是否偏蓝（强调色）。
+     *
+     * 【为什么需要这一步】
+     * 视频工具箱的图标是 StateListDrawable，内部各状态的 VectorDrawable
+     * 自带填充色（未启用=白/深，启用=蓝 0xff23b9ff），tint 全为 null。
+     * 一旦套上 imageTintList(SRC_IN)，所有填充色都会被替换，
+     * 蓝色状态色随之丢失，表现为「按了没反应、永远像关闭」。
+     *
+     * 所以染色前先采样：偏蓝的一律不染，保留系统状态色；
+     * 只有白色/浅灰的才改成深色。
+     */
+    private fun looksBlue(d: Drawable?): Boolean {
+        if (d == null) return false
+        /*
+         * 【必须保存并还原 bounds】
+         * 采样时把 drawable 的 bounds 临时改成 12x12，
+         * 如果不还原，这个 drawable 之后就会以 12x12 绘制，
+         * 图标会缩成一个极小的点（实测踩过的坑）。
+         */
+        val oldBounds = android.graphics.Rect(d.bounds)
+        return try {
+            // 采样尺寸不能太小：线条图标缩到 12x12 后颜色被严重稀释，
+            // 会把蓝色误判成非蓝（实测导致双芯视效、杜比全景声被误染黑）
+            val w = 24
+            val h = 24
+            val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bmp)
+            d.setBounds(0, 0, w, h)
+            d.draw(canvas)
+            var bluePixels = 0
+            var solidPixels = 0
+            for (y in 0 until h) {
+                for (x in 0 until w) {
+                    val px = bmp.getPixel(x, y)
+                    val a = android.graphics.Color.alpha(px)
+                    if (a < 40) continue
+                    solidPixels++
+                    val r = android.graphics.Color.red(px)
+                    val g = android.graphics.Color.green(px)
+                    val bl = android.graphics.Color.blue(px)
+                    // 蓝通道明显高于红通道，且整体偏亮 -> 强调蓝
+                    if (bl > 150 && bl - r > 60 && g > 60) bluePixels++
+                }
+            }
+            bmp.recycle()
+            solidPixels > 0 && bluePixels * 100 / solidPixels > 8
+        } catch (t: Throwable) {
+            false
+        } finally {
+            // 无论采样成功与否都必须还原，否则图标会缩成小点
+            try { d.bounds = oldBounds } catch (_: Throwable) { }
+        }
+    }
+
     private fun applyIconTint(iv: ImageView, color: Int) {
         try {
             val tint = android.content.res.ColorStateList.valueOf(color)
