@@ -16,8 +16,6 @@ on:
 
 jobs:
   set_tag_version:
-    if: |
-      startsWith(github.event.head_commit.message, 'app: update version ')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -39,8 +37,6 @@ jobs:
           fi
 
   build:
-    if: |
-      contains(github.event.head_commit.message, '[release]') || contains(github.event.head_commit.message, '[beta]')
     runs-on: macos-latest
     name: Build App
     steps:
@@ -71,21 +67,11 @@ jobs:
           echo ${{ secrets.SIGNING_KEY }} | base64 --decode > key.jks
 
       - name: Build Release APK
-        if: contains(github.event.head_commit.message, '[release]')
         run: ./gradlew assembleRelease
-
-      - name: Build Beta APK
-        if: contains(github.event.head_commit.message, '[beta]')
-        run: ./gradlew assembleBeta
 
       - name: Find APKs
         run: |
-          if [[ "${{ github.event.head_commit.message }}" == *"[release]"* ]]; then
             echo "APK_FILE_RELEASE=$(find app/build/outputs/apk/release -name '*.apk')" >> $GITHUB_ENV
-          fi
-          if [[ "${{ github.event.head_commit.message }}" == *"[beta]"* ]]; then
-            echo "APK_FILE_BETA=$(find app/build/outputs/apk/beta -name '*.apk')" >> $GITHUB_ENV
-          fi
 
       - name: Show APKs SHA256
         if: success()
@@ -97,28 +83,14 @@ jobs:
             release=$(shasum -a 256 "${{ env.APK_FILE_RELEASE }}")
             echo "|Release|$release" >> $GITHUB_STEP_SUMMARY
           fi
-          if [[ -n "${{ env.APK_FILE_BETA }}" ]]; then
-            beta=$(shasum -a 256 "${{ env.APK_FILE_BETA }}")
-            echo "|Beta|$beta" >> $GITHUB_STEP_SUMMARY
-          fi
 
       - name: Upload Release APK
-        if: env.APK_FILE_RELEASE
         uses: actions/upload-artifact@v7
         with:
           name: HyperCeiler Release
           path: ${{ env.APK_FILE_RELEASE }}
 
-      - name: Upload Beta APK
-        if: env.APK_FILE_BETA
-        uses: actions/upload-artifact@v7
-        with:
-          name: HyperCeiler Beta
-          path: ${{ env.APK_FILE_BETA }}
-
   post_release:
-    if: |
-      contains(github.event.head_commit.message, '[release]') || contains(github.event.head_commit.message, '[beta]')
     needs: build
     runs-on: ubuntu-latest
     steps:
@@ -155,7 +127,6 @@ jobs:
           } | sed ':a;N;$!ba;s/\n/\\n/g' >> $GITHUB_ENV
 
       - name: Create GitHub Release
-        if: env.RELEASE_TYPE != 'none'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.CUR_TAG }}
@@ -163,6 +134,5 @@ jobs:
           body: ${{ env.RELEASE_BODY }}
           files: |
             ${{ env.APK_FILE_RELEASE }}
-            ${{ env.APK_FILE_BETA }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
