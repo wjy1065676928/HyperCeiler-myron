@@ -24,9 +24,13 @@ jobs:
           fetch-depth: 0
 
       - name: Auto Tag if version update commit
+        env:
+          # 提交信息必须经环境变量传入，不能用 ${{ }} 直接拼进 run 脚本：
+          # 后者会被原样文本替换，message 里的反引号 / $() 会被 shell 当命令执行，
+          # 导致 "exit code 127 command not found"。
+          MSG: ${{ github.event.head_commit.message }}
         run: |
           set -e
-          MSG="${{ github.event.head_commit.message }}"
           if [[ "$MSG" =~ app:\ update\ version\ ([^[:space:]]+)\ to\ ([^[:space:]]+) ]]; then
             PREV_VER="${BASH_REMATCH[1]}"
             NEXT_VER="${BASH_REMATCH[2]}"
