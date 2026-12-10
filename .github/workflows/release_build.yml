@@ -102,16 +102,30 @@ jobs:
       - name: Get Tag Info
         id: taginfo
         run: |
-          git fetch --tags
-          CUR_TAG=$(git describe --tags --abbrev=0)
-          PREV_TAG=$(git tag --sort=-creatordate | grep -v "^$CUR_TAG$" | head -n1)
+          # 版本号取自 app/build.gradle.kts 的 versionName，不依赖仓库里存在 tag。
+          # 这样非版本提交（如 refactor / fix）也能正常发布，不会因
+          # `git describe` 在无 tag 时报 "No names found" 而失败。
+          CUR_TAG=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n1)
+          if [[ -z "$CUR_TAG" ]]; then
+            echo "::error::无法从 app/build.gradle.kts 解析 versionName"
+            exit 1
+          fi
+          # 上一个 tag 仅用于生成贡献者列表；一个 tag 都没有时退回首个子提交。
+          git fetch --tags --force || true
+          PREV_TAG=$(git tag --sort=-creatordate | grep -v "^${CUR_TAG}$" | head -n1)
+          if [[ -z "$PREV_TAG" ]]; then
+            PREV_TAG=$(git rev-list --max-parents=0 HEAD)
+          fi
           echo "CUR_TAG=$CUR_TAG" >> $GITHUB_ENV
           echo "PREV_TAG=$PREV_TAG" >> $GITHUB_ENV
+          echo "CUR_TAG=$CUR_TAG  PREV_TAG=$PREV_TAG"
 
       - name: Generate Release Notes
         id: notes
         run: |
-          CONTRIBUTORS=$(git log ${{ env.PREV_TAG }}..${{ env.CUR_TAG }} --format='%aN' | sort | uniq | tr '\n' ',' | sed 's/,$//')
+          # 贡献者范围用「上一个 tag .. 当前提交」。
+          # 不能用 CUR_TAG 作终点：它是版本号字符串，Release 创建前并非真实 ref。
+          CONTRIBUTORS=$(git log ${{ env.PREV_TAG }}..${{ github.sha }} --format='%aN' | sort | uniq | tr '\n' ',' | sed 's/,$//')
           echo "RELEASE_TITLE=${{ env.CUR_TAG }}" >> $GITHUB_ENV
           {
             echo "RELEASE_BODY=此打包为自动自动触发，更新日志等待修改"
