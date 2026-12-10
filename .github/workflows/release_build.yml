@@ -144,13 +144,21 @@ jobs:
             echo "Copyright © 2023-2026 Re.chronoRain & Sevtinge & HyperCeiler Contributions"
           } | sed ':a;N;$!ba;s/\n/\\n/g' >> $GITHUB_ENV
 
+      - name: Download Release APK
+        # APK 路径在 build job 里写入 GITHUB_ENV，但 GITHUB_ENV 只在当前 job 内有效，
+        # post_release 读到的 env.APK_FILE_RELEASE 是空值，导致 Release 不带任何文件。
+        # 改为从 build 上传的 artifact 取回 APK。
+        uses: actions/download-artifact@v7
+        with:
+          name: HyperCeiler Release
+          path: apk
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.CUR_TAG }}
           name: ${{ env.RELEASE_TITLE }}
           body: ${{ env.RELEASE_BODY }}
-          files: |
-            ${{ env.APK_FILE_RELEASE }}
+          files: apk/*.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
